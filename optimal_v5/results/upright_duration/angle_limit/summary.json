@@ -1,0 +1,193 @@
+{
+  "evaluation_schema": "upright_duration_v1",
+  "saved": "2026-11-30T21:51",
+  "initial_state": "[0, 0, θ0, 0]",
+  "start_deg": 1,
+  "max_deg": 90,
+  "step_deg": 1,
+  "success_criterion": "10 s 동안 레일 |x|≤2.4 m, t=10 s 에서 |θ|≤3°, |θ̇|≤0.2 rad/s",
+  "limit_definition": "START_DEG 부터 연속 성공한 마지막 |θ0| (± 는 두 방향 중 작은 값)",
+  "sim": {
+    "sim_time_s": 10.0,
+    "dt": 0.02,
+    "f_max": 25.0,
+    "x_max": 2.4
+  },
+  "controllers": {
+    "PID": {
+      "source": "models/pid_gains_manual.json",
+      "gains": {
+        "kp_theta": 110.0,
+        "ki_theta": 2.0,
+        "kd_theta": 12.0,
+        "kp_x": 0.03,
+        "ki_x": 0.5,
+        "kd_x": 16.0
+      },
+      "integral_limit": {
+        "theta": 0.5,
+        "x": 1.0
+      }
+    },
+    "LQR": {
+      "source": "common_v5.lqr_design (Bryson)",
+      "bryson": {
+        "x": 2.4,
+        "x_dot": 1.0,
+        "theta_deg": 30.0,
+        "theta_dot": 2.0,
+        "u": 25.0
+      },
+      "Q_diag": [
+        0.1736111111111111,
+        1.0,
+        3.6475626111241604,
+        0.25
+      ],
+      "R": 0.0016,
+      "K": [
+        -6.705657897513229,
+        -20.625782123319574,
+        -133.50325639260853,
+        -20.530003811327326
+      ],
+      "law": "F = sat(±F_MAX)(-K s)"
+    },
+    "PPO": {
+      "source": "models/ppo_v5_upright.zip",
+      "observation": "[x, ẋ, sinθ, cosθ, θ̇]",
+      "action": "F = F_MAX · a, deterministic"
+    }
+  },
+  "limits": [
+    {
+      "controller": "PID",
+      "direction": "+",
+      "max_success_deg": 46.0,
+      "first_fail_deg": 47.0,
+      "first_fail_reason": "레일 이탈 (t=1.82 s, 이탈 전 최대 |θ| 65°)",
+      "isolated_success_deg": "",
+      "n_success": 46,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 8.4,
+      "at_limit_max_abs_x": 2.082743728988797,
+      "at_limit_effort": 548.5968130005144,
+      "at_limit_saturation_pct": 7.2,
+      "at_limit_peak_angle_deg": 49.438528747178864,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "PID",
+      "direction": "−",
+      "max_success_deg": 46.0,
+      "first_fail_deg": 47.0,
+      "first_fail_reason": "레일 이탈 (t=1.82 s, 이탈 전 최대 |θ| 65°)",
+      "isolated_success_deg": "",
+      "n_success": 46,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 8.4,
+      "at_limit_max_abs_x": 2.082743728988797,
+      "at_limit_effort": 548.5968130005131,
+      "at_limit_saturation_pct": 7.2,
+      "at_limit_peak_angle_deg": 49.438528747178864,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "PID",
+      "direction": "±",
+      "max_success_deg": 46.0,
+      "first_fail_deg": 47.0,
+      "first_fail_reason": "±θ0: 레일 이탈 (t=1.82 s, 이탈 전 최대 |θ| 65°)",
+      "isolated_success_deg": "",
+      "n_success": 92,
+      "n_tested": 180,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "LQR",
+      "direction": "+",
+      "max_success_deg": 47.0,
+      "first_fail_deg": 48.0,
+      "first_fail_reason": "레일 이탈 (t=0.74 s, 이탈 전 최대 |θ| 48°)",
+      "isolated_success_deg": "",
+      "n_success": 47,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 8.68,
+      "at_limit_max_abs_x": 2.316354275164819,
+      "at_limit_effort": 277.74454118206705,
+      "at_limit_saturation_pct": 2.6,
+      "at_limit_peak_angle_deg": 47.0,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "LQR",
+      "direction": "−",
+      "max_success_deg": 47.0,
+      "first_fail_deg": 48.0,
+      "first_fail_reason": "레일 이탈 (t=0.74 s, 이탈 전 최대 |θ| 48°)",
+      "isolated_success_deg": "",
+      "n_success": 47,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 8.68,
+      "at_limit_max_abs_x": 2.316354275164819,
+      "at_limit_effort": 277.74454118206705,
+      "at_limit_saturation_pct": 2.6,
+      "at_limit_peak_angle_deg": 47.0,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "LQR",
+      "direction": "±",
+      "max_success_deg": 47.0,
+      "first_fail_deg": 48.0,
+      "first_fail_reason": "±θ0: 레일 이탈 (t=0.74 s, 이탈 전 최대 |θ| 48°)",
+      "isolated_success_deg": "",
+      "n_success": 94,
+      "n_tested": 180,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "PPO",
+      "direction": "+",
+      "max_success_deg": 41.0,
+      "first_fail_deg": 42.0,
+      "first_fail_reason": "레일 이탈 (t=1.76 s, 진자가 먼저 넘어감 (|θ| > 90°))",
+      "isolated_success_deg": "",
+      "n_success": 41,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 7.88,
+      "at_limit_max_abs_x": 1.6629168552813718,
+      "at_limit_effort": 841.8459656612177,
+      "at_limit_saturation_pct": 10.4,
+      "at_limit_peak_angle_deg": 47.81393663109703,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "PPO",
+      "direction": "−",
+      "max_success_deg": 39.0,
+      "first_fail_deg": 40.0,
+      "first_fail_reason": "레일 이탈 (t=2.50 s, 진자가 먼저 넘어감 (|θ| > 90°))",
+      "isolated_success_deg": "",
+      "n_success": 39,
+      "n_tested": 90,
+      "at_limit_upright_time_s": 8.52,
+      "at_limit_max_abs_x": 1.5033586539623247,
+      "at_limit_effort": 530.4538300564925,
+      "at_limit_saturation_pct": 6.0,
+      "at_limit_peak_angle_deg": 46.46869293818865,
+      "status": "한계 발견"
+    },
+    {
+      "controller": "PPO",
+      "direction": "±",
+      "max_success_deg": 39.0,
+      "first_fail_deg": 40.0,
+      "first_fail_reason": "−θ0: 레일 이탈 (t=2.50 s, 진자가 먼저 넘어감 (|θ| > 90°))",
+      "isolated_success_deg": "",
+      "n_success": 80,
+      "n_tested": 180,
+      "status": "한계 발견"
+    }
+  ]
+}
