@@ -9,8 +9,9 @@
   python sensitivity_cp_eval.py lqr --protocol v4
   python sensitivity_cp_eval.py ppo --protocol v4
 
---protocol v4 (기본): 앞서 선택한 v4 검증/테스트 생성 규칙 및 마지막 2초
-  각도/각속도/카트정지 성공 조건. 물리 모델/적분기는 cp_eval의 것을 사용.
+--protocol v4 (기본): 앞서 선택한 v4 검증/테스트 생성 규칙 및 보고서 5.1·4.2절의 성공 조건
+  (레일 이탈 없음 + 마지막 2초 |θ|<=3°, |θ̇|<=0.2 rad/s). 카트 정지 조건은 쓰지 않는다
+  (보고서: 카트 위치·속도는 보조 확인). 물리 모델/적분기는 cp_eval의 것을 사용.
 --protocol cp-eval: eval_config.json의 초기조건과 evaluate.py의 지표를 그대로 사용.
   두 모드는 초기조건과 Ts 유효 시행 집합이 다르므로 결과를 섞지 않습니다.
 
@@ -47,10 +48,12 @@ try:
 except ModuleNotFoundError as error:
     raise SystemExit("이 파일을 sim.py / metrics.py / controllers.py / evaluate.py가 있는 cp_eval 폴더에 넣으세요. 누락 모듈: " + str(error.name))
 
+# 보고서 4.3절의 기준값 (절반·두 배) + PPO reward_xdot_100과 비교하기 위한 xdot_ref_100
 LQR_CHANGES = [("F_ref_12.5", {"F":12.5}), ("F_ref_50", {"F":50.0}),
     ("theta_ref_15deg", {"theta_deg":15.0}), ("theta_ref_60deg", {"theta_deg":60.0}),
+    ("thetadot_ref_1", {"theta_dot":1.0}), ("thetadot_ref_4", {"theta_dot":4.0}),
     ("xdot_ref_0.5", {"x_dot":0.5}), ("xdot_ref_2", {"x_dot":2.0}),
-    ("xdot_ref_100", {"x_dot":100.0}), ("x_ref_1.2", {"x":1.2})]
+    ("xdot_ref_100", {"x_dot":100.0}), ("x_ref_1.2", {"x":1.2}), ("x_ref_4.8", {"x":4.8})]
 PPO_CHANGES = [("reward_F_12.5", "_fmax12.5", "f_max",12.5),
     ("reward_F_50", "_fmax50", "f_max",50.0),
     ("reward_theta_15deg", "_thmax15", "theta_max_deg",15.0),
@@ -122,14 +125,13 @@ def protocol_config(cfg, args, base):
 def evaluate_one(ctrl,plant,S,cfg,protocol):
     s=cfg["sim"];r=SIM.rollout(plant,ctrl,S,s["t_end"],s["f_max"],s["x_max"])
     df=evaluate_runs("sensitivity",r,cfg)
-    # cp_eval의 RMSE/E를 그대로 사용. v4일 때 성공 판정에 카트 정지를 추가.
+    # cp_eval의 RMSE/E를 그대로 사용. 성공 = 레일 이탈 없음 + 마지막 2초 직립(|θ|<=3°, |θ̇|<=0.2).
+    # 보고서 5.1·4.2절과 같다. 카트 정지(|x_dot|<=0.05)는 성공 조건에 넣지 않는다.
     success=np.isfinite(df["settling_time_s"].to_numpy())
     if protocol=="v4":
         tail=r["t"]>=s["t_end"]-2-1e-9
         up=M.upright_mask(r["X"],3,.2)
-        with np.errstate(invalid="ignore"):
-            stopped=np.abs(r["X"][:,:,1])<=.05
-        success=(r["fail_step"]<0)&np.all(up[:,tail]&stopped[:,tail],axis=1)
+        success=(r["fail_step"]<0)&np.all(up[:,tail],axis=1)
         df.loc[~success,"settling_time_s"]=np.nan
     summary=summarize(df,cfg)
     ts=df["settling_time_s"].to_numpy()
@@ -141,11 +143,13 @@ def evaluate_one(ctrl,plant,S,cfg,protocol):
         ts_fail_horizon=float(np.mean(np.where(success,ts,s["t_end"]))),
         saturation_pct=float(summary["sat_ratio_mean_pct"]),
         max_abs_x_max=float(np.nanmax(np.abs(r["X"][:,:,0]))))
-    if protocol=="v4":
-        upright_tail=np.all(up[:,tail],axis=1)
-        no_rail=r["fail_step"]<0
-        out["fail_not_stopped"]=int((~success&no_rail&upright_tail).sum())
-        out["fail_not_upright"]=int((~success&no_rail&~upright_tail).sum())
+    out["fail_not_upright"]=int((~success&(r["fail_step"]<0)).sum())
+    # 카트 상태는 판정이 아닌 보조 지표로만 보고 (보고서 5.1절)
+    tail=r["t"]>=s["t_end"]-2-1e-9
+    with np.errstate(invalid="ignore"):
+        out["cart_speed_last2s_max"]=float(np.nanmax(np.abs(r["X"][:,tail,1])))
+        out["x_end_abs_mean"]=float(np.nanmean(np.abs(r["X"][:,-1,0])))
+        out["x_end_abs_max"]=float(np.nanmax(np.abs(r["X"][:,-1,0])))
     return out,df,success
 
 
@@ -301,7 +305,7 @@ def main():
         meta=dict(protocol=args.protocol,split=args.split,n=len(S),
             initial_states_sha256=hashlib.sha256(S.astype("<f8").tobytes()).hexdigest(),
             config_path=str(config_path),config=cfg,inputs=sources,
-            v4_extra_success_rule="Last 2s cart velocity <=0.05 m/s" if args.protocol=="v4" else None,
+            success_rule="no rail exit and last 2 s |theta|<=3 deg, |theta_dot|<=0.2 rad/s (no cart-stop condition)" if args.protocol=="v4" else "finite settling time (evaluate.py)",
             source_hashes={str(Path(m.__file__).resolve()):sha(m.__file__) for m in [C,M,SIM,sys.modules["evaluate"]]},
             sensitivity_script_sha256=sha(__file__),
             note="Saved selected PPO reward models, one model per condition. Differences include training seed and checkpoint selection effects; these are not seed means or newly trained models.")

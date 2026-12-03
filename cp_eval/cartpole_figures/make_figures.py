@@ -79,10 +79,19 @@ def fmt(v, f):
 rows = [  # (label, df, field, field2, mode, fmt, better)
     ("Reliability", None),
     ("Runs", summ, "n", None, "", ".0f", None),
+] + ([  # evaluate.py v4 판정 출력
+    ("Success rate (v4) [%]", summ, "success_rate_pct", None, "", ".1f", "high"),
+    ("Fail: rail exit", summ, "fail_rail", None, "", ".0f", "low"),
+    ("Fail: not upright", summ, "fail_not_upright", None, "", ".0f", "low"),
+    ("Fail: cart not stopped", summ, "fail_not_stopped", None, "", ".0f", "low"),
+    ("Final |x|, mean / max [m]", summ, "x_end_abs_mean_m", "x_end_abs_max_m", "sl", ".3f", "low"),
+] if "success_rate_pct" in summ.columns else [  # 이전 evaluate.py 출력
     ("Rail exits", summ, "rail_exits", None, "", ".0f", "low"),
     ("Settle rate [%]", summ, "settle_rate_pct", None, "", ".1f", "high"),
+]) + [
     ("Response", None),
-    ("Settling time Ts [s]", summ, "settling_mean_s", "settling_std_s", "pm", ".3f", "low"),
+    ("Settling time Ts [s]" + (" (successes)" if "success_rate_pct" in summ.columns else ""),
+     summ, "settling_mean_s", "settling_std_s", "pm", ".3f", "low"),
     ("Angle RMSE [°]", summ, "rmse_mean_deg", "rmse_std_deg", "pm", ".2f", "low"),
     ("Overshoot, mean / max [°]", summ, "overshoot_mean_deg", "overshoot_max_deg", "sl", ".2f", "low"),
     ("Peak increase, mean / max [°]", summ, "peak_inc_mean_deg", "peak_inc_max_deg", "sl", ".2f", "low"),
@@ -137,7 +146,7 @@ for (i, j), cell in tb.get_celld().items():
         cell.set_text_props(color=MUTED, weight="bold", fontsize=8.5); cell.visible_edges = ""
     elif bold[k][j]:
         cell.set_text_props(weight="bold")
-ax.set_title("Controller performance summary (evaluation set; ± std, / max; bold = best)", loc="left")
+ax.set_title("Controller performance summary (test set; ± std, / max; bold = best)", loc="left")
 save(fig, "fig1_summary_table.png")
 
 

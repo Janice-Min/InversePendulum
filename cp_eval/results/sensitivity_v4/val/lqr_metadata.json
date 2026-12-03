@@ -121,13 +121,13 @@
     "lqr_file": "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\example\\lqr_bryson.json",
     "sha256": "8ca3561ad4aa07e9fadd6ec2f7a12034a4be09750b2b28a637b8f84b39756c5c"
   },
-  "v4_extra_success_rule": "Last 2s cart velocity <=0.05 m/s",
+  "success_rule": "no rail exit and last 2 s |theta|<=3 deg, |theta_dot|<=0.2 rad/s (no cart-stop condition)",
   "source_hashes": {
     "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\controllers.py": "b0b66d25976d118a7dfb32bdc5047f333e8256266adc52ae5545e0ec3ccb3635",
     "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\metrics.py": "ceca395c8e2efd7f2068e7f43e3898976d0911c9f30db8911251ba82389aa87f",
     "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\sim.py": "e6e940ce3104dd6eb73fdd442dc3a41e8723cd1ef76b642e59a0db94503d6f18",
     "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\evaluate.py": "66ea954b1565623a7d6ce53d90dc551bb09b84e92a8c0a8296c617396e933801"
   },
-  "sensitivity_script_sha256": "ae73211e2420694af5e29d2055b615216730cde4e7e5cc28b34943a81f7f7da6",
+  "sensitivity_script_sha256": "2cb895c72d8bf977543a5020ad205a500d529ad07208dfff05572772d258fef3",
   "note": "Saved selected PPO reward models, one model per condition. Differences include training seed and checkpoint selection effects; these are not seed means or newly trained models."
 }
