@@ -1,0 +1,133 @@
+{
+  "protocol": "v4",
+  "split": "val",
+  "n": 600,
+  "initial_states_sha256": "2cef7e2f05f2f2c1052f0056e4e26112877f7cc03033b6d9b0df745a32da4599",
+  "config_path": "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\eval_config.json",
+  "config": {
+    "plant": {
+      "_note": "레포 cartpole_common.py 의 PHYS 와 같은 값으로 맞추세요 (현재 값은 예전 버전 기준).",
+      "M": 1.0,
+      "m": 0.2,
+      "l": 0.4,
+      "pole_model": "point",
+      "g": 9.81,
+      "b_cart": 0.0,
+      "b_pivot": 0.1,
+      "substeps": 1
+    },
+    "sim": {
+      "dt": 0.02,
+      "t_end": 10.0,
+      "f_max": 25.0,
+      "x_max": 2.4
+    },
+    "controllers": {
+      "PID": {
+        "type": "pid",
+        "file": "example/pid_gains.json",
+        "i_lim_theta": 0.5,
+        "i_lim_x": 1.0
+      },
+      "LQR": {
+        "type": "lqr",
+        "file": "example/lqr_bryson.json",
+        "sign": -1.0
+      },
+      "PPO": {
+        "type": "ppo",
+        "file": "models/ppo_best.zip",
+        "backend": "numpy"
+      }
+    },
+    "_controllers_python_example": {
+      "PID": {
+        "type": "python",
+        "file": "../cartpole_pid.py",
+        "factory": "build_controller",
+        "sys_path": [
+          ".."
+        ],
+        "kwargs": {}
+      }
+    },
+    "metrics": {
+      "settling_time": true,
+      "angle_rmse": true,
+      "transient": true,
+      "control_effort": true,
+      "residual_oscillation": true,
+      "max_initial_angle": true
+    },
+    "criteria": {
+      "upright_theta_deg": 3.0,
+      "upright_theta_dot": 0.2,
+      "settle_min_observe_s": 2.0,
+      "residual_window_s": 2.0,
+      "recover_window_s": 2.0,
+      "sat_ratio": 0.99,
+      "osc_amp_threshold_deg": 0.5,
+      "osc_amp_sensitivity_deg": [
+        0.25,
+        0.5,
+        1.0
+      ],
+      "osc_decay_ratio": 0.8,
+      "osc_grow_ratio": 1.2,
+      "osc_deadband_deg": 0.001,
+      "osc_min_crossings": 2
+    },
+    "eval_set": {
+      "_note": "file 에 테스트 집합 CSV(x, x_dot, theta_deg, theta_dot)나 .npy(N×4, rad)를 지정하면 그 상태를 그대로 사용합니다.",
+      "file": null,
+      "angles_deg": [
+        5,
+        10,
+        15,
+        20,
+        25,
+        30
+      ],
+      "both_signs": true,
+      "n_per_angle": 50,
+      "other_range": 0.6,
+      "seed": 2026
+    },
+    "max_angle": {
+      "max_deg": 90,
+      "step_deg": 1,
+      "n_random": 50,
+      "success_rate": 0.95,
+      "seed": 7
+    },
+    "plots": {
+      "angles_deg": [
+        5,
+        10,
+        15,
+        20,
+        25,
+        30
+      ],
+      "compare_angles_deg": [
+        10,
+        30
+      ],
+      "dpi": 150
+    },
+    "output_dir": "results"
+  },
+  "inputs": {
+    "pid_file": "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\example\\pid_gains.json",
+    "sha256": "b17e4cdb00dd202b234ea3e018c2e16cd189185a441e4aa05beba9025352c9d7"
+  },
+  "v4_extra_success_rule": "Last 2s cart velocity <=0.05 m/s",
+  "source_hashes": {
+    "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\controllers.py": "b0b66d25976d118a7dfb32bdc5047f333e8256266adc52ae5545e0ec3ccb3635",
+    "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\metrics.py": "ceca395c8e2efd7f2068e7f43e3898976d0911c9f30db8911251ba82389aa87f",
+    "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\sim.py": "e6e940ce3104dd6eb73fdd442dc3a41e8723cd1ef76b642e59a0db94503d6f18",
+    "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\evaluate.py": "66ea954b1565623a7d6ce53d90dc551bb09b84e92a8c0a8296c617396e933801"
+  },
+  "sensitivity_script_sha256": "ae73211e2420694af5e29d2055b615216730cde4e7e5cc28b34943a81f7f7da6",
+  "note": "Saved selected PPO reward models, one model per condition. Differences include training seed and checkpoint selection effects; these are not seed means or newly trained models."
+}
