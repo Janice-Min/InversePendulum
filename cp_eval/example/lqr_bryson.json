@@ -1,0 +1,22 @@
+{
+  "_note": "예시 파일: Bryson 기준값(보고서 표 3)으로 계산한 K. F = -K s, s=[x, x_dot, theta(rad), theta_dot]",
+  "bryson_ref": {
+    "x": 2.4,
+    "x_dot": 1.0,
+    "theta_deg": 30.0,
+    "theta_dot": 2.0,
+    "F": 25.0
+  },
+  "state_order": [
+    "x",
+    "x_dot",
+    "theta",
+    "theta_dot"
+  ],
+  "K": [
+    -6.705658,
+    -20.625782,
+    -133.503256,
+    -20.530004
+  ]
+}
