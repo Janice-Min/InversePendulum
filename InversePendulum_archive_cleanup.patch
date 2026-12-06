@@ -1,0 +1,2810 @@
+diff --git a/README.md b/README.md
+index c81fd4edea034b7a0858354962c5fc58f97ff2bf..75efd1944df1cb59ffc4551aed1dadf1da2758a8 100644
+--- a/README.md
++++ b/README.md
+@@ -1,64 +1,53 @@
+-# optimal_v4 — PID · LQR · PPO 역진자 비교 (v4 보고서용 코드)
++# Cart-Pole 제어기 성능 비교
+ 
+-공통 목적함수 없이 세 제어기를 각자의 설계 절차로 만들고, **각도 RMSE · 입력 사용량 E · 안정화 시간 Ts** 로 비교합니다.
+-물리 모델과 적분기는 레포 루트의 `cartpole_common.py` 를 그대로 씁니다. 모든 명령은 이 폴더(`optimal_v4/`)에서 실행합니다.
++PID · LQR · PPO의 **최종 실험 코드와 결과는 [`cp_eval/`](cp_eval/)** 에 있습니다.
++이전 실험 버전과 학습 기록은 [`old/`](old/ARCHIVE.md)에 보관합니다.
+ 
+-```
+-pip install numpy scipy matplotlib stable-baselines3 gymnasium
+-```
++## 폴더 구성
++
++| 경로 | 내용 |
++|---|---|
++| `cp_eval/` | 최종 평가 코드, 설정, 초기상태 집합 |
++| `cp_eval/example/` | 최종 설정에서 읽는 PID 게인과 LQR 게인·Bryson 기준값 |
++| `cp_eval/models/` | 기준 PPO 정책과 보상 민감도 분석용 정책·메타데이터 |
++| `cp_eval/results/` | 최종 실험 CSV와 그림, `sensitivity_v4/val/` 민감도 결과 |
++| `cp_eval/cartpole_figures/` | 보고서용 그림과 그림 생성 코드 |
++| `old/` | `optimal_v2`~`optimal_v5`, 초기 코드·모델·결과, 이전 README와 참고 PDF |
+ 
+-## 파일
++`cp_eval/example/`은 이름에 example이 있지만 현재 `eval_config.json`에서 실제로 사용하는 입력입니다.
++`cp_eval/results/sensitivity_v4/` 역시 최종 민감도 결과이므로 함께 유지합니다.
+ 
+-| 파일 | 역할 | 보고서 |
+-| --- | --- | --- |
+-| `common_v4.py` | 공통 기준: 성공 판정, 세 지표, 초기상태 집합(설계 148 / 검증 600 / 테스트 600, 테스트 시드 20261126), 배치 시뮬레이터, PID·선형·PPO 제어기, Bryson LQR, 극점(PID 안정성은 이산시간으로 판정), 그래프 | 3장, 4.2절 |
+-| `pid_tuning_v4.py` | PID 수동 튜닝 도구: 설계 집합 평가, 각도별 그래프, 시간응답, 튜닝 기록, 게인 sweep, ±10% 파레토 확인 | 4.1절, 표 4 |
+-| `ppo_v4.py` | PPO 학습 → 체크포인트 선택 → 검증/테스트 평가 (보상 1/(1+C), C = Bryson 허용 크기로 정규화한 제곱합, 실패 벌점 −10, 시드 5개) | 4.3절, 부록 A.3 |
+-| `compare_v4.py` | 세 제어기 비교: 종합 표, 초기각별 그림, 30° 시간응답, 대응 비교(t 신뢰구간, Wilcoxon) | 6장, 표 11·12, 그림 1~3 |
+-| `sensitivity_v4.py` | 민감도: LQR 허용 크기, PID 게인, PPO 보상 허용 크기(재학습) | 5장, 표 8·9·10 |
+-| `input_limit_v4.py` | 입력 제한 25 → 5 N 축소 실험, `check` 로 실패 원인 검증(PID 적분 처리, LQR 게인 크기, PPO 대 국소 선형 근사) | 7장 |
+-| `analysis_v4.py` | 본문 보조 수치: 설계 집합 지표, 극점·감쇠비, 식 (6) 확인, PPO 국소 선형 근사 | 2.4, 4.1~4.3, 5.3, 8장 |
++## 실행
+ 
+-## 실행 순서
++저장소 루트에서 다음 명령을 실행합니다. 기본 NumPy PPO 백엔드는 torch 없이 동작합니다.
+ 
++```sh
++python -m pip install numpy scipy pandas matplotlib
++cd cp_eval
++python sensitivity_cp_eval.py check
++python evaluate.py
++python sensitivity_cp_eval.py all --protocol v4 --save-trials
+ ```
+-# 1) PID 수동 튜닝 (pid_tuning_v4.py 맨 위 GAINS 를 바꿔 가며 반복)
+-python pid_tuning_v4.py                 # 평가 + 그래프 + 튜닝 기록 한 줄
+-python pid_tuning_v4.py sweep kd_x      # 한 게인만 바꿔 보기
+-python pid_tuning_v4.py pareto          # ±10% 파레토 개선 확인 (종료 조건)
+-python pid_tuning_v4.py save            # 최종 게인 저장 → models/pid_gains_manual.json
+ 
+-# 2) PPO 학습·선택 (시드 3개 × 2M 스텝, 수십 분~수 시간)
+-python ppo_v4.py train                  # 시드 0~4
+-python ppo_v4.py select                 # → models/ppo_v4.zip
+-python ppo_v4.py eval val
++`evaluate.py`는 `eval_config.json`과 `test_states.csv`로 평가하고,
++`sensitivity_cp_eval.py --protocol v4`는 코드에 정의된 검증 초기상태 집합을 사용합니다.
++두 평가의 초기조건·성공 판정은 각 안내 문서를 확인한 뒤 구분해서 해석합니다.
++같은 출력 경로로 다시 실행하면 해당 결과를 갱신합니다.
+ 
+-# 3) 비교·분석 (검증 집합으로 확인)
+-python compare_v4.py val
+-python sensitivity_v4.py lqr
+-python sensitivity_v4.py pid
+-python sensitivity_v4.py ppo            # PPO 재학습 포함, 오래 걸림
+-python input_limit_v4.py
+-python input_limit_v4.py check
+-python analysis_v4.py all
++보고서용 그림을 다시 생성하려면 `cp_eval/`에서 실행합니다.
+ 
+-# 4) 모든 설계를 확정한 뒤 마지막에 한 번
+-python compare_v4.py test
+-python ppo_v4.py eval test
++```sh
++python cartpole_figures/make_figures.py results results/figures_report
++python cartpole_figures/make_sensitivity_figure.py results/sensitivity_v4/val results/figures_report/fig7_sensitivity.png
+ ```
+ 
+-LQR 은 Bryson 허용 크기(`common_v4.BRYSON`, 표 5)에서 매번 계산되며 `models/lqr_bryson.json` 에 기록됩니다.
+-
+-## 출력 위치
+-
+-- `models/` — PID 게인, LQR 게인, PPO 모델과 체크포인트, PID 튜닝 기록
+-- `results/<val|test|sensitivity|input_limit|analysis|pid_tuning>/` — CSV · JSON (엑셀에서 바로 열림), `table11_summary.md`
+-- `figures/<pid_tuning|val|test|sensitivity|input_limit>/` — PNG 그림
++평가 설정과 파일 형식은 [`cp_eval/README.md`](cp_eval/README.md),
++민감도 조건과 출력 해석은 [`cp_eval/README_cp_eval_sensitivity.txt`](cp_eval/README_cp_eval_sensitivity.txt)를 참고하세요.
+ 
+-## 주의
++## 이전 실험 보관
+ 
+-- 검증(val)은 개발 중 몇 번이고 써도 되지만, 테스트(test)는 모델을 모두 확정한 뒤 한 번만 봅니다 (3.3절).
+-  초판(커밋 9b77730)에서 이미 평가한 테스트 시드 20261124 대신, 수정 후에는 새 시드 20261126 을 씁니다. 이전 결과는 `results/archive/` 에 있습니다.
+-- PID 튜닝 기록은 `models/pid_tuning_log.csv`, 최종 게인은 `models/pid_gains_manual.json` 입니다 (7단계, kpx 2.97).
+-- PPO 는 학습 도중 일시적으로 성능이 무너질 수 있으므로, 마지막 모델이 아니라 `select` 가 고른 모델을 씁니다.
+-- 그래프 한글 글꼴은 Windows 맑은 고딕, macOS AppleGothic, Linux Nanum/Noto 를 자동으로 찾습니다.
++`old/`의 코드·모델·결과는 원래 상대 구조와 파일 내용을 보존했습니다.
++PPO 민감도 분석에 필요한 모델 5개와 JSON 5개는 `cp_eval/models/`에도 복사해
++최종 평가가 `cp_eval/` 안의 파일만으로 실행되도록 했습니다.
++`old/`는 별도로 보관할 수 있으며, 과거 실험 재현·추가 학습 자료가 필요하면 유지하세요.
++기존 결과와 메타데이터의 생성 당시 경로는 기록으로 보존했습니다.
+diff --git a/cp_eval/README.md b/cp_eval/README.md
+index 48efbbcb3e3fb4a0e2999597741929fa5ea7072e..59a6cc473c5bd5430079a4880af3b0c6827d7d73 100644
+--- a/cp_eval/README.md
++++ b/cp_eval/README.md
+@@ -3,6 +3,8 @@
+ PID · LQR · PPO 제어기를 보고서 3장의 평가 기준으로 계산하고 θ, x, F 운동 그래프를 그린다.
+ 제어기는 코드에 적지 않고 `eval_config.json` 에 지정한 **파일에서 불러온다.**
+ 
++저장소 루트에서 `cd cp_eval`을 실행한 뒤 아래 명령을 사용합니다.
++
+ ```
+ python evaluate.py                 # eval_config.json 사용
+ python evaluate.py my_config.json  # 다른 설정 파일
+@@ -17,12 +19,15 @@ python evaluate.py my_config.json  # 다른 설정 파일
+ | `sim.py` | 비선형 Cart-Pole(RK4, ZOH), 여러 초기 상태 동시 적분 |
+ | `controllers.py` | 제어기 파일 로더 (PID JSON, LQR JSON, SB3 PPO zip, 파이썬 모듈) |
+ | `metrics.py` | 정착 시간, 각도 RMSE, 과도응답, 입력 사용량, 잔류진동, 복원 성공 판정 |
+-| `example/` | 동작 확인용 예시 PID 게인과 LQR K (실제 값 아님) |
++| `example/` | 현재 최종 설정에서 실제로 읽는 PID 게인과 LQR K·Bryson 기준값 |
++| `models/` | 기준 `ppo_best.zip`과 PPO 보상 민감도 모델 5개·JSON 5개 |
++| `test_states.csv` | 최종 평가에 사용하는 고정 초기상태 집합 |
++| `sensitivity_cp_eval.py` | 최종 제어기 기반 민감도 분석 (안내: `README_cp_eval_sensitivity.txt`) |
+ 
+ ## 제어기 파일 지정 (`controllers`)
+ ```json
+-"PID": {"type": "pid", "file": "models/pid_gains.json"},
+-"LQR": {"type": "lqr", "file": "models/lqr_bryson.json", "sign": -1.0},
++"PID": {"type": "pid", "file": "example/pid_gains.json"},
++"LQR": {"type": "lqr", "file": "example/lqr_bryson.json", "sign": -1.0},
+ "PPO": {"type": "ppo", "file": "models/ppo_best.zip", "backend": "numpy"}
+ ```
+ - **pid**: `Kp_theta … Kd_x` 평면 키, `{"pid_theta": {"kp","ki","kd"}, "pid_x": {...}}` 중첩 형식,
+@@ -35,7 +40,7 @@ python evaluate.py my_config.json  # 다른 설정 파일
+   VecNormalize 로 학습한 모델은 지원하지 않는다.
+ - **python**: 레포의 제어기 파일을 그대로 쓴다. `reset()` 과 `act(state) -> F` 를 가진 객체를 돌려주는 함수를 지정한다.
+   ```json
+-  "PID": {"type": "python", "file": "../cartpole_pid.py", "factory": "build_controller", "sys_path": [".."]}
++  "PID": {"type": "python", "file": "../old/cartpole_pid.py", "factory": "build_controller", "sys_path": ["../old"]}
+   ```
+ - 파일이 없으면 그 제어기는 건너뛴다. `"enabled": false` 로 끌 수도 있다.
+ 
+@@ -44,12 +49,14 @@ python evaluate.py my_config.json  # 다른 설정 파일
+ 중 제외할 항목을 `false` 로 바꾸면 계산·출력에서 빠진다. 임계값은 `criteria` 에서 바꾼다.
+ 
+ ## 평가 조건
+-- 플랜트(`plant`): **레포 cartpole_common.py 의 PHYS 와 같은 값으로 맞춰야 한다.** 기본값은 예전 버전 값이다.
++- 플랜트(`plant`): `eval_config.json`에 기록된 최종 물리 파라미터를 `sim.py`가 사용한다.
+ - 평가 집합(`eval_set`): `file` 에 테스트 집합(CSV: x, x_dot, theta_deg, theta_dot / NPY: N×4 rad)을 주면 그대로 쓰고,
+   비워 두면 ±5°…±30° × 50개(나머지 상태 ±0.6 균일분포, seed 고정) = 600개를 생성한다.
+ - 레일(|x| > 2.4 m)을 벗어나면 그 시점까지만 기록한다. 각도 넘어짐으로는 종료하지 않는다.
+ 
+ ## 출력 (`results/`)
++기존 결과를 같은 경로에서 다시 실행하면 갱신한다.
++
+ | 파일 | 내용 |
+ |---|---|
+ | `per_run.csv` | 초기 상태별 모든 지표 (제어기 간 대응 비교용) |
+@@ -60,3 +67,11 @@ python evaluate.py my_config.json  # 다른 설정 파일
+ | `figures/motion_<제어기>.png` | 제어기별 θ, x, F 응답 (초기각별) |
+ | `figures/compare_<각도>deg.png` | 같은 초기각에서 제어기 비교 |
+ | `figures/max_angle_success_rate.png` | 초기각별 복원 성공률 |
++
++## 이전 코드와의 관계
++
++기본 최종 평가와 민감도 분석은 이 폴더 안의 입력만 사용한다.
++이전 `optimal_v2`~`optimal_v5`와 초기 루트 코드는 `../old/`에 보관한다.
++선택 기능인 `type: "python"`으로 보관된 제어기를 직접 지정하는 경우에만 해당 경로를 사용한다.
++`models/ppo_v5_upright*.zip`과 같은 이름의 JSON 10개는 `old/optimal_v5/models/`에서 복사했으며,
++`models/ppo_best.zip`과 원본 학습 모델·기록도 보존했다.
+diff --git a/cp_eval/README_cp_eval_sensitivity.txt b/cp_eval/README_cp_eval_sensitivity.txt
+index b8a6ee8d89efcf9412d2dfba9a180f16664a31ab..e5f521d7b429995d758b1eef4d0f8cc2b5f946cc 100644
+--- a/cp_eval/README_cp_eval_sensitivity.txt
++++ b/cp_eval/README_cp_eval_sensitivity.txt
+@@ -2,29 +2,27 @@ cp_eval 민감도 분석 실행 안내
+ 
+ 1. 파일 배치
+ 
+-sensitivity_cp_eval.py 한 파일만 현재 InversePendulum/cp_eval/에 추가합니다.
+-아래 파일은 GitHub 저장소의 현재 위치에 그대로 둡니다.
++최종 평가와 민감도 분석에 필요한 파일은 모두 InversePendulum/cp_eval/ 안에 있습니다.
+ 
+   cp_eval/sim.py, metrics.py, controllers.py, evaluate.py, eval_config.json
+   cp_eval/example/pid_gains.json
+   cp_eval/example/lqr_bryson.json
+   cp_eval/models/ppo_best.zip
+-  optimal_v5/models/ppo_v5_upright.zip, ppo_v5_upright.json
+-  optimal_v5/models/ppo_v5_upright_fmax12.5.zip, 동일 이름 .json
+-  optimal_v5/models/ppo_v5_upright_fmax50.zip, 동일 이름 .json
+-  optimal_v5/models/ppo_v5_upright_thmax15.zip, 동일 이름 .json
+-  optimal_v5/models/ppo_v5_upright_xdmax100.zip, 동일 이름 .json
+-
+-optimal_v5는 cp_eval과 같은 InversePendulum 아래에 있는 형제 폴더입니다.
+-위 모델/JSON은 저장소에 이미 있습니다. 추가 학습은 필요하지 않습니다.
+-cp_eval만 따로 갖고 있다면 위 PPO 모델 5개와 JSON 5개를 저장소에서 받아
+-cp_eval/models/에 복사해도 됩니다. ppo_best.zip는 그대로 유지합니다.
+-또는 --ppo-model-dir로 모델 10개가 모인 폴더를 지정할 수 있습니다.
++  cp_eval/models/ppo_v5_upright.zip, ppo_v5_upright.json
++  cp_eval/models/ppo_v5_upright_fmax12.5.zip, 동일 이름 .json
++  cp_eval/models/ppo_v5_upright_fmax50.zip, 동일 이름 .json
++  cp_eval/models/ppo_v5_upright_thmax15.zip, 동일 이름 .json
++  cp_eval/models/ppo_v5_upright_xdmax100.zip, 동일 이름 .json
++
++위 PPO 모델 5개와 JSON 5개는 old/optimal_v5/models/의 원본을 그대로 복사했습니다.
++이전 학습 코드·모델·학습 기록은 old/에 원래 상대 구조 그대로 보존했습니다.
++기본 실행은 cp_eval/models/만 사용합니다. 추가 학습은 필요하지 않습니다.
++ppo_best.zip는 그대로 유지하며 --ppo-model-dir로 다른 모델 폴더를 지정할 수도 있습니다.
+ 
+ 이전에 제공한 controller_sensitivity_v4.zip의 common_v4.py,
+ cartpole_common.py, ppo_policy_io.py, NPZ를 cp_eval에 옮기지 않아도 됩니다.
+ 이번 스크립트는 cp_eval의 기존 로더/적분기/평가 함수를 재사용합니다.
+-기존 소스, 설정 JSON, 모델 파일은 수정하지 않습니다.
++민감도 실행은 기존 평가 소스, 설정 JSON, 모델 파일을 수정하지 않습니다.
+ 
+ 2. 실행 (Windows PowerShell, InversePendulum 폴더에서)
+ 
+@@ -48,7 +46,7 @@ check는 모든 입력과 모델을 읽어 확인합니다. 학습/시뮬레이
+   초기조건: v4 검증(val) 600개. 모든 조건에서 같은 초기조건을 사용합니다.
+   10초, dt=0.02초, 실제 입력 제한 +/-25 N, 레일 +/-2.4 m.
+   마지막 2초 동안 |theta|<=3deg, |theta_dot|<=0.2rad/s,
+-  |x_dot|<=0.05m/s이며 레일 이탈이 없어야 성공입니다.
++  레일 이탈이 없어야 성공입니다. 카트 위치·속도는 보조 지표이며 카트 정지는 성공 조건에 넣지 않습니다.
+   Ts는 성공 시행에서 각도/각속도 기준을 만족하고 종료까지 유지한 첫 시각입니다.
+   RMSE는 초기 샘플을 제외한 각도 RMSE[deg], E는 sum(F^2*dt)[N^2 s]입니다.
+   물리 파라미터/적분기는 eval_config.json 및 sim.py를 사용합니다.
+@@ -78,18 +76,18 @@ Ki_theta=Ki_x=0이므로 이 기준 제어기는 PD 구조이며 0의 배수 조
+   --pid-profile both: 국소 변화와 기존 큰 배율 조건을 함께 평가
+ 
+ LQR: config의 example/lqr_bryson.json을 읽습니다.
+-  기준 포함 9조건: 힘 척도 12.5/50, 각도 척도 15/60deg,
+-  카트 속도 척도 0.5/2/100m/s, 위치 척도 1.2m.
++  기준 포함 12조건: 힘 척도 12.5/50, 각도 척도 15/60deg,
++  각속도 척도 1/4rad/s, 카트 속도 척도 0.5/2/100m/s, 위치 척도 1.2/4.8m.
+   바뀐 Bryson 척도로 K를 다시 계산합니다. 실제 힘 제한은 +/-25 N으로 고정합니다.
+   저장된 기준 K가 현재 플랜트/Bryson 값에서 재현되는지도 확인합니다.
+ 
+-PPO: 현재 ppo_best.zip는 optimal_v5/models/ppo_v5_upright.zip와
++PPO: 현재 ppo_best.zip는 cp_eval/models/ppo_v5_upright.zip와
+   내용이 같은 모델임을 확인했습니다. 코드에서도 SHA-256으로 검사합니다.
+   기준 포함 5조건: 기준, 보상 힘 척도 12.5/50, 각도 척도 15deg,
+   카트 속도 척도 100m/s에서 학습된 모델을 비교합니다.
+   실제 작동 입력 제한은 모두 +/-25 N이며 보상 척도만 다른 학습 모델입니다.
+   고정된 정책에 보상 숫자만 바꾸는 방식은 사용하지 않습니다.
+-  현재 PPO는 예전 optimal_v4/models/ppo_v4.zip와 다른 계열입니다.
++  현재 PPO는 예전 old/optimal_v4/models/ppo_v4.zip와 다른 계열입니다.
+   따라서 이전 v4 PPO 비교표의 수치를 그대로 재현하는 모델 비교는 아닙니다.
+   모델들은 누적 직립시간 기준으로 이미 선정되어 있으며 이번에는 그 고정 정책을
+   선택한 프로토콜의 RMSE/Ts/E로 다시 평가합니다. 이번 실행에서 재선정하지 않습니다.
+@@ -119,11 +117,9 @@ common_success_n 및 ts_delta_common_success_s는 기준/변형 모두 성공한
+ RMSE/E는 모든 시행의 관측 구간을 사용하며 레일 이탈 시 이탈 시점까지 계산합니다.
+ 실패가 늘어난 조건은 RMSE/E 또는 성공 시행 Ts가 작아져도 개선으로 단정하지 마세요.
+ 
+-6. 확인한 실행 결과
++6. 정리 후의 구성
+ 
+-현재 GitHub 파일로 v4 23조건 및 cp-eval 23조건을 각각 실행해 CSV/PNG 생성을 확인했습니다.
+-각 조건은 600개 초기상태를 사용합니다.
+-v4 PID 기준: RMSE 1.956152412847 deg, Ts 0.643266666667 s,
+-E 59.532228053061 N^2 s, 성공 600/600으로 저장된 최종 게인의 검증 결과를 재현합니다.
+-두 프로토콜의 기본 PID/LQR/PPO 수치를 각 원본 평가 함수와 대조했고,
+-기존 코드/설정/모델의 내용이 바뀌지 않은 것도 확인했습니다.
++기본 local PID 프로필에서는 PID 9조건, LQR 12조건, PPO 5조건으로 총 26조건입니다.
++기존 results/의 CSV·그림·메타데이터는 보존했습니다.
++메타데이터에 남은 과거 경로는 생성 당시 기록이며 현재 기본 입력 경로는 위 배치를 따릅니다.
++최종 제어기 게인, 모델 가중치, 초기조건과 평가 계산식은 그대로 유지합니다.
+diff --git a/cp_eval/eval_config.json b/cp_eval/eval_config.json
+index 06fb328a4c182c737fb56e68ccb385e2ca7cff93..36d1469eb4ba8eb9ce3da4b67c855cee81b5e205 100644
+--- a/cp_eval/eval_config.json
++++ b/cp_eval/eval_config.json
+@@ -1,6 +1,6 @@
+ {
+   "plant": {
+-    "_note": "레포 cartpole_common.py 의 PHYS 와 같은 값으로 맞추세요 (현재 값은 예전 버전 기준).",
++    "_note": "최종 평가의 물리 파라미터입니다. cp_eval/sim.py가 이 값을 사용합니다. 이전 동역학 코드는 old/cartpole_common.py에 보관합니다.",
+     "M": 1.0,
+     "m": 0.2,
+     "l": 0.4,
+@@ -23,8 +23,8 @@
+     "PPO": {"type": "ppo", "file": "models/ppo_best.zip", "backend": "numpy"}
+   },
+   "_controllers_python_example": {
+-    "PID": {"type": "python", "file": "../cartpole_pid.py", "factory": "build_controller",
+-            "sys_path": [".."], "kwargs": {}}
++    "PID": {"type": "python", "file": "../old/cartpole_pid.py", "factory": "build_controller",
++            "sys_path": ["../old"], "kwargs": {}}
+   },
+ 
+   "metrics": {
+diff --git a/optimal_v5/models/ppo_v5_upright.json b/cp_eval/models/ppo_v5_upright.json
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright.json
+copy to cp_eval/models/ppo_v5_upright.json
+diff --git a/optimal_v5/models/ppo_v5_upright.zip b/cp_eval/models/ppo_v5_upright.zip
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright.zip
+copy to cp_eval/models/ppo_v5_upright.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5.json b/cp_eval/models/ppo_v5_upright_fmax12.5.json
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_fmax12.5.json
+copy to cp_eval/models/ppo_v5_upright_fmax12.5.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5.zip b/cp_eval/models/ppo_v5_upright_fmax12.5.zip
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_fmax12.5.zip
+copy to cp_eval/models/ppo_v5_upright_fmax12.5.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50.json b/cp_eval/models/ppo_v5_upright_fmax50.json
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_fmax50.json
+copy to cp_eval/models/ppo_v5_upright_fmax50.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50.zip b/cp_eval/models/ppo_v5_upright_fmax50.zip
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_fmax50.zip
+copy to cp_eval/models/ppo_v5_upright_fmax50.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15.json b/cp_eval/models/ppo_v5_upright_thmax15.json
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_thmax15.json
+copy to cp_eval/models/ppo_v5_upright_thmax15.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15.zip b/cp_eval/models/ppo_v5_upright_thmax15.zip
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_thmax15.zip
+copy to cp_eval/models/ppo_v5_upright_thmax15.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100.json b/cp_eval/models/ppo_v5_upright_xdmax100.json
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_xdmax100.json
+copy to cp_eval/models/ppo_v5_upright_xdmax100.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100.zip b/cp_eval/models/ppo_v5_upright_xdmax100.zip
+similarity index 100%
+copy from optimal_v5/models/ppo_v5_upright_xdmax100.zip
+copy to cp_eval/models/ppo_v5_upright_xdmax100.zip
+diff --git a/cp_eval/sensitivity_cp_eval.py b/cp_eval/sensitivity_cp_eval.py
+index a739fef950def28150acb1997ad202a2977fed11..fbdc66a0bdf3f45b0656cad596b00257497eb531 100644
+--- a/cp_eval/sensitivity_cp_eval.py
++++ b/cp_eval/sensitivity_cp_eval.py
+@@ -15,10 +15,10 @@
+ --protocol cp-eval: eval_config.json의 초기조건과 evaluate.py의 지표를 그대로 사용.
+   두 모드는 초기조건과 Ts 유효 시행 집합이 다르므로 결과를 섞지 않습니다.
+ 
+-PPO 보상 민감도: 현재 models/ppo_best.zip와 동일한 원본인
+-../optimal_v5/models/ppo_v5_upright.zip 및 같은 계열 4개 변형 모델/JSON을
+-자동 연결합니다. 모두 같은 프로젝트에 있으면 파일을 옮기거나 재학습할 필요가 없습니다.
+-한 폴더로 모으려면 ppo_v5_upright*.zip, ppo_v5_upright*.json을 cp_eval/models/에 복사.
++PPO 보상 민감도: models/ppo_best.zip와 동일한 원본인
++models/ppo_v5_upright.zip 및 같은 계열 4개 변형 모델/JSON을 읽습니다.
++필요한 모델 5개와 JSON 5개는 모두 cp_eval/models/에 포함되어 있습니다.
++이전 학습 코드와 원본 기록은 ../old/optimal_v5/에 보관합니다.
+ 기준 ppo_best.zip는 덮어쓰지 않습니다. --ppo-model-dir로 위치 지정도 가능합니다.
+ 
+ 출력: cp_eval/results/sensitivity_v4/{val,test,design}/ 또는
+@@ -210,13 +210,13 @@ def prepare_lqr(cfg,plant,base,args):
+ def prepare_ppo(cfg,plant,base,args):
+     spec=load_spec(cfg,"PPO",base,args);baseline_path=absolute(base,spec["file"])
+     stem="ppo_v5_upright"
+-    locations=[absolute(base,args.ppo_model_dir)] if args.ppo_model_dir else [base/"models",base.parent/"optimal_v5/models"]
++    locations=[absolute(base,args.ppo_model_dir)] if args.ppo_model_dir else [base/"models"]
+     directory=None
+     for folder in locations:
+         required=[folder/(stem+tag+ext) for tag in [""]+[c[1] for c in PPO_CHANGES] for ext in [".zip",".json"]]
+         if all(p.is_file() for p in required): directory=folder.resolve();break
+     if directory is None:
+-        raise FileNotFoundError("PPO 보상 모델 5개와 JSON이 필요합니다. optimal_v5/models/ppo_v5_upright*.zip 및 *.json을 유지하거나 cp_eval/models로 복사하세요. 확인한 폴더: "+", ".join(map(str,locations)))
++        raise FileNotFoundError("PPO 보상 모델 5개와 JSON이 필요합니다. cp_eval/models/ppo_v5_upright*.zip 및 *.json을 확인하거나 --ppo-model-dir로 폴더를 지정하세요. 확인한 폴더: "+", ".join(map(str,locations)))
+     original=directory/(stem+".zip")
+     if sha(original)!=sha(baseline_path):
+         raise ValueError("현재 cp_eval 기준 PPO와 보상 민감도 계열의 기준 PPO가 다릅니다. 다른 모델을 자동 대체하지 않습니다")
+diff --git a/cp_eval/sim.py b/cp_eval/sim.py
+index 77cdb880a1e6de4c676f4522e200cd18a44c74ce..4bc55ecc93c0b168f455c1c4843aac845d477f4c 100644
+--- a/cp_eval/sim.py
++++ b/cp_eval/sim.py
+@@ -1,7 +1,7 @@
+ """비선형 Cart-Pole 시뮬레이터 (배치 RK4) 와 공통 롤아웃.
+ 
+ 상태 s = [x, x_dot, theta, theta_dot]   (theta = 0 이 직립, 단위 rad)
+-운동방정식은 레포의 cartpole_common.CartPoleSim 과 같은 라그랑주 형태이며,
++운동방정식은 old/cartpole_common.py의 CartPoleSim 과 같은 라그랑주 형태이며,
+ 여러 초기 상태(N개)를 한 번에 적분한다.
+ """
+ import numpy as np
+diff --git a/old/ARCHIVE.md b/old/ARCHIVE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f4e93bcf71b12bad4528d18dcb742379af83892
+--- /dev/null
++++ b/old/ARCHIVE.md
+@@ -0,0 +1,25 @@
++# 이전 실험 보관 안내
++
++최종 실험은 [`../cp_eval/`](../cp_eval/)에서 실행합니다.
++이 폴더는 과거 실험의 코드·학습 모델·결과를 원래 상대 구조 그대로 보관합니다.
++
++| 경로 | 보관 내용 |
++|---|---|
++| `optimal_v2/`, `optimal_v3/` | 이전 최적화·제어기 비교 실험 |
++| `optimal_v4/` | v4 설계·학습·민감도 분석 코드와 모델·결과 |
++| `optimal_v5/` | v5 설계·학습 코드, PPO 보상 조건별 모델과 학습 기록·결과 |
++| `models/`, `results/` | 초기 루트 코드에서 사용하던 모델과 결과 |
++| `cartpole_common.py`, `cartpole_pid.py`, `cartpole_lqr.py`, `cartpole_ppo.py` | 초기 동역학·제어기·학습 코드 및 버전별 공통 의존성 |
++| `simulator.py`, `evaluate_metrics.py`, `angle_compare.py`, `angle_sweep.py` | 초기 시뮬레이션·평가·각도 비교 코드 |
++| `README.md`, `lqr_1130.pdf` | 기존 루트 README와 참고 문서 |
++
++기존 `README.md`는 v4를 설명하던 문서를 원문 그대로 보존한 것입니다.
++과거 코드 실행 시에는 해당 버전 폴더로 이동한 뒤 그 폴더의 안내를 따릅니다.
++초기 루트 코드는 `old/`에서 실행합니다.
++
++`optimal_v5/models/ppo_v5_upright`와 네 가지 변형의 ZIP·JSON 10개는
++최종 PPO 민감도 분석에도 필요해 `../cp_eval/models/`에 같은 내용으로 복사했습니다.
++원본은 이곳에 유지하므로 이전 코드의 기본 모델 경로도 보존됩니다.
++
++최종 평가만 사용할 경우 이 폴더를 별도로 보관할 수 있습니다.
++과거 실험 재현, 선택된 모델의 근거 확인, PPO 추가 학습이 필요하면 함께 유지하세요.
+diff --git a/README.md b/old/README.md
+similarity index 100%
+copy from README.md
+copy to old/README.md
+diff --git a/angle_compare.py b/old/angle_compare.py
+similarity index 100%
+rename from angle_compare.py
+rename to old/angle_compare.py
+diff --git a/angle_sweep.py b/old/angle_sweep.py
+similarity index 100%
+rename from angle_sweep.py
+rename to old/angle_sweep.py
+diff --git a/cartpole_common.py b/old/cartpole_common.py
+similarity index 100%
+rename from cartpole_common.py
+rename to old/cartpole_common.py
+diff --git a/cartpole_lqr.py b/old/cartpole_lqr.py
+similarity index 100%
+rename from cartpole_lqr.py
+rename to old/cartpole_lqr.py
+diff --git a/cartpole_pid.py b/old/cartpole_pid.py
+similarity index 100%
+rename from cartpole_pid.py
+rename to old/cartpole_pid.py
+diff --git a/cartpole_ppo.py b/old/cartpole_ppo.py
+similarity index 100%
+rename from cartpole_ppo.py
+rename to old/cartpole_ppo.py
+diff --git a/evaluate_metrics.py b/old/evaluate_metrics.py
+similarity index 100%
+rename from evaluate_metrics.py
+rename to old/evaluate_metrics.py
+diff --git a/lqr_1130.pdf b/old/lqr_1130.pdf
+similarity index 100%
+rename from lqr_1130.pdf
+rename to old/lqr_1130.pdf
+diff --git a/models/lqr_weights.json b/old/models/lqr_weights.json
+similarity index 100%
+rename from models/lqr_weights.json
+rename to old/models/lqr_weights.json
+diff --git a/models/lqr_weights_opt.json b/old/models/lqr_weights_opt.json
+similarity index 100%
+rename from models/lqr_weights_opt.json
+rename to old/models/lqr_weights_opt.json
+diff --git a/models/pid_gains.json b/old/models/pid_gains.json
+similarity index 100%
+rename from models/pid_gains.json
+rename to old/models/pid_gains.json
+diff --git a/models/pid_gains_opt.json b/old/models/pid_gains_opt.json
+similarity index 100%
+rename from models/pid_gains_opt.json
+rename to old/models/pid_gains_opt.json
+diff --git a/models/ppo_cartpole_balance.zip b/old/models/ppo_cartpole_balance.zip
+similarity index 100%
+rename from models/ppo_cartpole_balance.zip
+rename to old/models/ppo_cartpole_balance.zip
+diff --git a/models/ppo_opt.json b/old/models/ppo_opt.json
+similarity index 100%
+rename from models/ppo_opt.json
+rename to old/models/ppo_opt.json
+diff --git a/models/ppo_opt.zip b/old/models/ppo_opt.zip
+similarity index 100%
+rename from models/ppo_opt.zip
+rename to old/models/ppo_opt.zip
+diff --git a/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log b/old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+rename to old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+diff --git a/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json b/old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+rename to old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+diff --git a/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log b/old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+rename to old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+diff --git a/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json b/old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+rename to old/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+diff --git a/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log b/old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+rename to old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+diff --git a/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json b/old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+rename to old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+diff --git a/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log b/old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+rename to old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+diff --git a/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json b/old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+rename to old/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+diff --git a/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log b/old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+rename to old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+diff --git a/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json b/old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+rename to old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+diff --git a/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log b/old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+rename to old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+diff --git a/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json b/old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+similarity index 100%
+rename from models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+rename to old/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+diff --git a/optimal_v2/OPTIMAL_README.md b/old/optimal_v2/OPTIMAL_README.md
+similarity index 100%
+rename from optimal_v2/OPTIMAL_README.md
+rename to old/optimal_v2/OPTIMAL_README.md
+diff --git a/optimal_v2/models/lqr_weights_opt.json b/old/optimal_v2/models/lqr_weights_opt.json
+similarity index 100%
+rename from optimal_v2/models/lqr_weights_opt.json
+rename to old/optimal_v2/models/lqr_weights_opt.json
+diff --git a/optimal_v2/models/pid_gains_opt.json b/old/optimal_v2/models/pid_gains_opt.json
+similarity index 100%
+rename from optimal_v2/models/pid_gains_opt.json
+rename to old/optimal_v2/models/pid_gains_opt.json
+diff --git a/optimal_v2/models/ppo_opt.json b/old/optimal_v2/models/ppo_opt.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt.json
+rename to old/optimal_v2/models/ppo_opt.json
+diff --git a/optimal_v2/models/ppo_opt.zip b/old/optimal_v2/models/ppo_opt.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt.zip
+rename to old/optimal_v2/models/ppo_opt.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log b/old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log b/old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_1M_seed0/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.1_hard0.5_4M_seed1/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed0/history.json
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1.log
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/best.zip b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/best.zip
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/best.zip
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/best.zip
+diff --git a/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json b/old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+similarity index 100%
+rename from optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+rename to old/optimal_v2/models/ppo_opt_runs/wu0.3_hard0.5_1M_seed1/history.json
+diff --git a/optimal_v2/optimal_common.py b/old/optimal_v2/optimal_common.py
+similarity index 100%
+rename from optimal_v2/optimal_common.py
+rename to old/optimal_v2/optimal_common.py
+diff --git a/optimal_v2/optimal_compare.py b/old/optimal_v2/optimal_compare.py
+similarity index 100%
+rename from optimal_v2/optimal_compare.py
+rename to old/optimal_v2/optimal_compare.py
+diff --git a/optimal_v2/optimal_extra_metrics.py b/old/optimal_v2/optimal_extra_metrics.py
+similarity index 100%
+rename from optimal_v2/optimal_extra_metrics.py
+rename to old/optimal_v2/optimal_extra_metrics.py
+diff --git a/optimal_v2/optimal_pid_lqr.py b/old/optimal_v2/optimal_pid_lqr.py
+similarity index 100%
+rename from optimal_v2/optimal_pid_lqr.py
+rename to old/optimal_v2/optimal_pid_lqr.py
+diff --git a/optimal_v2/optimal_ppo.py b/old/optimal_v2/optimal_ppo.py
+similarity index 100%
+rename from optimal_v2/optimal_ppo.py
+rename to old/optimal_v2/optimal_ppo.py
+diff --git a/optimal_v2/results/optimal/budget_sweep.csv b/old/optimal_v2/results/optimal/budget_sweep.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/budget_sweep.csv
+rename to old/optimal_v2/results/optimal/budget_sweep.csv
+diff --git a/optimal_v2/results/optimal/extra_metrics_by_angle.csv b/old/optimal_v2/results/optimal/extra_metrics_by_angle.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/extra_metrics_by_angle.csv
+rename to old/optimal_v2/results/optimal/extra_metrics_by_angle.csv
+diff --git a/optimal_v2/results/optimal/extra_metrics_runs.csv b/old/optimal_v2/results/optimal/extra_metrics_runs.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/extra_metrics_runs.csv
+rename to old/optimal_v2/results/optimal/extra_metrics_runs.csv
+diff --git a/optimal_v2/results/optimal/extra_metrics_summary.csv b/old/optimal_v2/results/optimal/extra_metrics_summary.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/extra_metrics_summary.csv
+rename to old/optimal_v2/results/optimal/extra_metrics_summary.csv
+diff --git a/optimal_v2/results/optimal/metrics_vs_angle.png b/old/optimal_v2/results/optimal/metrics_vs_angle.png
+similarity index 100%
+rename from optimal_v2/results/optimal/metrics_vs_angle.png
+rename to old/optimal_v2/results/optimal/metrics_vs_angle.png
+diff --git a/optimal_v2/results/optimal/summary_bars.png b/old/optimal_v2/results/optimal/summary_bars.png
+similarity index 100%
+rename from optimal_v2/results/optimal/summary_bars.png
+rename to old/optimal_v2/results/optimal/summary_bars.png
+diff --git a/optimal_v2/results/optimal/test_by_angle.csv b/old/optimal_v2/results/optimal/test_by_angle.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/test_by_angle.csv
+rename to old/optimal_v2/results/optimal/test_by_angle.csv
+diff --git a/optimal_v2/results/optimal/test_runs.csv b/old/optimal_v2/results/optimal/test_runs.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/test_runs.csv
+rename to old/optimal_v2/results/optimal/test_runs.csv
+diff --git a/optimal_v2/results/optimal/test_summary.csv b/old/optimal_v2/results/optimal/test_summary.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/test_summary.csv
+rename to old/optimal_v2/results/optimal/test_summary.csv
+diff --git a/optimal_v2/results/optimal/timeseries_theta30.png b/old/optimal_v2/results/optimal/timeseries_theta30.png
+similarity index 100%
+rename from optimal_v2/results/optimal/timeseries_theta30.png
+rename to old/optimal_v2/results/optimal/timeseries_theta30.png
+diff --git a/optimal_v2/results/optimal/tradeoff.png b/old/optimal_v2/results/optimal/tradeoff.png
+similarity index 100%
+rename from optimal_v2/results/optimal/tradeoff.png
+rename to old/optimal_v2/results/optimal/tradeoff.png
+diff --git a/optimal_v2/results/optimal/tradeoff_test.csv b/old/optimal_v2/results/optimal/tradeoff_test.csv
+similarity index 100%
+rename from optimal_v2/results/optimal/tradeoff_test.csv
+rename to old/optimal_v2/results/optimal/tradeoff_test.csv
+diff --git a/optimal_v3/README.md b/old/optimal_v3/README.md
+similarity index 100%
+rename from optimal_v3/README.md
+rename to old/optimal_v3/README.md
+diff --git a/optimal_v3/models/lqr_weights_opt.json b/old/optimal_v3/models/lqr_weights_opt.json
+similarity index 100%
+rename from optimal_v3/models/lqr_weights_opt.json
+rename to old/optimal_v3/models/lqr_weights_opt.json
+diff --git a/optimal_v3/models/pid_gains_opt.json b/old/optimal_v3/models/pid_gains_opt.json
+similarity index 100%
+rename from optimal_v3/models/pid_gains_opt.json
+rename to old/optimal_v3/models/pid_gains_opt.json
+diff --git a/optimal_v3/models/ppo_opt.json b/old/optimal_v3/models/ppo_opt.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt.json
+rename to old/optimal_v3/models/ppo_opt.json
+diff --git a/optimal_v3/models/ppo_opt.zip b/old/optimal_v3/models/ppo_opt.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt.zip
+rename to old/optimal_v3/models/ppo_opt.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed0/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed1/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2.log b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.03_hard0.5_2M_seed2/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed0/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed1/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2.log b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.1_hard0.5_2M_seed2/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0.log b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed0/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1.log b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed1/selected.zip
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2.log b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2.log
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2.log
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2.log
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/history.json b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/history.json
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/history.json
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/history.json
+diff --git a/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/selected.zip b/old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/selected.zip
+similarity index 100%
+rename from optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/selected.zip
+rename to old/optimal_v3/models/ppo_opt_runs/wu0.3_hard0.5_2M_seed2/selected.zip
+diff --git a/optimal_v3/optimal_common.py b/old/optimal_v3/optimal_common.py
+similarity index 100%
+rename from optimal_v3/optimal_common.py
+rename to old/optimal_v3/optimal_common.py
+diff --git a/optimal_v3/optimal_compare.py b/old/optimal_v3/optimal_compare.py
+similarity index 100%
+rename from optimal_v3/optimal_compare.py
+rename to old/optimal_v3/optimal_compare.py
+diff --git a/optimal_v3/optimal_pid_lqr.py b/old/optimal_v3/optimal_pid_lqr.py
+similarity index 100%
+rename from optimal_v3/optimal_pid_lqr.py
+rename to old/optimal_v3/optimal_pid_lqr.py
+diff --git a/optimal_v3/optimal_ppo.py b/old/optimal_v3/optimal_ppo.py
+similarity index 100%
+rename from optimal_v3/optimal_ppo.py
+rename to old/optimal_v3/optimal_ppo.py
+diff --git a/optimal_v3/results/budget_sweep.csv b/old/optimal_v3/results/budget_sweep.csv
+similarity index 100%
+rename from optimal_v3/results/budget_sweep.csv
+rename to old/optimal_v3/results/budget_sweep.csv
+diff --git a/optimal_v3/results/val/by_angle.csv b/old/optimal_v3/results/val/by_angle.csv
+similarity index 100%
+rename from optimal_v3/results/val/by_angle.csv
+rename to old/optimal_v3/results/val/by_angle.csv
+diff --git a/optimal_v3/results/val/metrics_vs_angle.png b/old/optimal_v3/results/val/metrics_vs_angle.png
+similarity index 100%
+rename from optimal_v3/results/val/metrics_vs_angle.png
+rename to old/optimal_v3/results/val/metrics_vs_angle.png
+diff --git a/optimal_v3/results/val/ppo_seeds.csv b/old/optimal_v3/results/val/ppo_seeds.csv
+similarity index 100%
+rename from optimal_v3/results/val/ppo_seeds.csv
+rename to old/optimal_v3/results/val/ppo_seeds.csv
+diff --git a/optimal_v3/results/val/runs.csv b/old/optimal_v3/results/val/runs.csv
+similarity index 100%
+rename from optimal_v3/results/val/runs.csv
+rename to old/optimal_v3/results/val/runs.csv
+diff --git a/optimal_v3/results/val/summary.csv b/old/optimal_v3/results/val/summary.csv
+similarity index 100%
+rename from optimal_v3/results/val/summary.csv
+rename to old/optimal_v3/results/val/summary.csv
+diff --git a/optimal_v3/results/val/timeseries_theta30.png b/old/optimal_v3/results/val/timeseries_theta30.png
+similarity index 100%
+rename from optimal_v3/results/val/timeseries_theta30.png
+rename to old/optimal_v3/results/val/timeseries_theta30.png
+diff --git a/optimal_v4/analysis_v4.py b/old/optimal_v4/analysis_v4.py
+similarity index 100%
+rename from optimal_v4/analysis_v4.py
+rename to old/optimal_v4/analysis_v4.py
+diff --git a/optimal_v4/common_v4.py b/old/optimal_v4/common_v4.py
+similarity index 100%
+rename from optimal_v4/common_v4.py
+rename to old/optimal_v4/common_v4.py
+diff --git a/optimal_v4/compare_v4.py b/old/optimal_v4/compare_v4.py
+similarity index 100%
+rename from optimal_v4/compare_v4.py
+rename to old/optimal_v4/compare_v4.py
+diff --git a/optimal_v4/figures/input_limit/check_pid_gain.png b/old/optimal_v4/figures/input_limit/check_pid_gain.png
+similarity index 100%
+rename from optimal_v4/figures/input_limit/check_pid_gain.png
+rename to old/optimal_v4/figures/input_limit/check_pid_gain.png
+diff --git a/optimal_v4/figures/input_limit/check_pid_gain_quick.png b/old/optimal_v4/figures/input_limit/check_pid_gain_quick.png
+similarity index 100%
+rename from optimal_v4/figures/input_limit/check_pid_gain_quick.png
+rename to old/optimal_v4/figures/input_limit/check_pid_gain_quick.png
+diff --git a/optimal_v4/figures/input_limit/fig4_success_vs_flim.png b/old/optimal_v4/figures/input_limit/fig4_success_vs_flim.png
+similarity index 100%
+rename from optimal_v4/figures/input_limit/fig4_success_vs_flim.png
+rename to old/optimal_v4/figures/input_limit/fig4_success_vs_flim.png
+diff --git a/optimal_v4/figures/input_limit/fig_metrics_vs_flim.png b/old/optimal_v4/figures/input_limit/fig_metrics_vs_flim.png
+similarity index 100%
+rename from optimal_v4/figures/input_limit/fig_metrics_vs_flim.png
+rename to old/optimal_v4/figures/input_limit/fig_metrics_vs_flim.png
+diff --git a/optimal_v4/figures/pid_tuning/history.png b/old/optimal_v4/figures/pid_tuning/history.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/history.png
+rename to old/optimal_v4/figures/pid_tuning/history.png
+diff --git a/optimal_v4/figures/pid_tuning/trial01_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial01_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial01_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial01_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial01_response.png b/old/optimal_v4/figures/pid_tuning/trial01_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial01_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial01_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial02_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial02_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial02_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial02_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial02_response.png b/old/optimal_v4/figures/pid_tuning/trial02_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial02_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial02_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial03_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial03_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial03_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial03_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial03_response.png b/old/optimal_v4/figures/pid_tuning/trial03_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial03_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial03_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial04_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial04_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial04_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial04_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial04_response.png b/old/optimal_v4/figures/pid_tuning/trial04_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial04_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial04_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial05_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial05_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial05_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial05_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial05_response.png b/old/optimal_v4/figures/pid_tuning/trial05_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial05_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial05_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial06_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial06_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial06_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial06_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial06_response.png b/old/optimal_v4/figures/pid_tuning/trial06_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial06_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial06_response.png
+diff --git a/optimal_v4/figures/pid_tuning/trial07_by_angle.png b/old/optimal_v4/figures/pid_tuning/trial07_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial07_by_angle.png
+rename to old/optimal_v4/figures/pid_tuning/trial07_by_angle.png
+diff --git a/optimal_v4/figures/pid_tuning/trial07_response.png b/old/optimal_v4/figures/pid_tuning/trial07_response.png
+similarity index 100%
+rename from optimal_v4/figures/pid_tuning/trial07_response.png
+rename to old/optimal_v4/figures/pid_tuning/trial07_response.png
+diff --git a/optimal_v4/figures/sensitivity/lqr.png b/old/optimal_v4/figures/sensitivity/lqr.png
+similarity index 100%
+rename from optimal_v4/figures/sensitivity/lqr.png
+rename to old/optimal_v4/figures/sensitivity/lqr.png
+diff --git a/optimal_v4/figures/sensitivity/pid.png b/old/optimal_v4/figures/sensitivity/pid.png
+similarity index 100%
+rename from optimal_v4/figures/sensitivity/pid.png
+rename to old/optimal_v4/figures/sensitivity/pid.png
+diff --git a/optimal_v4/figures/sensitivity/ppo.png b/old/optimal_v4/figures/sensitivity/ppo.png
+similarity index 100%
+rename from optimal_v4/figures/sensitivity/ppo.png
+rename to old/optimal_v4/figures/sensitivity/ppo.png
+diff --git a/optimal_v4/figures/test/fig1_by_angle.png b/old/optimal_v4/figures/test/fig1_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/test/fig1_by_angle.png
+rename to old/optimal_v4/figures/test/fig1_by_angle.png
+diff --git a/optimal_v4/figures/test/fig2_response_30deg.png b/old/optimal_v4/figures/test/fig2_response_30deg.png
+similarity index 100%
+rename from optimal_v4/figures/test/fig2_response_30deg.png
+rename to old/optimal_v4/figures/test/fig2_response_30deg.png
+diff --git a/optimal_v4/figures/test/fig3_paired_diff.png b/old/optimal_v4/figures/test/fig3_paired_diff.png
+similarity index 100%
+rename from optimal_v4/figures/test/fig3_paired_diff.png
+rename to old/optimal_v4/figures/test/fig3_paired_diff.png
+diff --git a/optimal_v4/figures/val/fig1_by_angle.png b/old/optimal_v4/figures/val/fig1_by_angle.png
+similarity index 100%
+rename from optimal_v4/figures/val/fig1_by_angle.png
+rename to old/optimal_v4/figures/val/fig1_by_angle.png
+diff --git a/optimal_v4/figures/val/fig2_response_30deg.png b/old/optimal_v4/figures/val/fig2_response_30deg.png
+similarity index 100%
+rename from optimal_v4/figures/val/fig2_response_30deg.png
+rename to old/optimal_v4/figures/val/fig2_response_30deg.png
+diff --git a/optimal_v4/figures/val/fig3_paired_diff.png b/old/optimal_v4/figures/val/fig3_paired_diff.png
+similarity index 100%
+rename from optimal_v4/figures/val/fig3_paired_diff.png
+rename to old/optimal_v4/figures/val/fig3_paired_diff.png
+diff --git a/optimal_v4/input_limit_pid_gain_v4.py b/old/optimal_v4/input_limit_pid_gain_v4.py
+similarity index 100%
+rename from optimal_v4/input_limit_pid_gain_v4.py
+rename to old/optimal_v4/input_limit_pid_gain_v4.py
+diff --git a/optimal_v4/input_limit_v4.py b/old/optimal_v4/input_limit_v4.py
+similarity index 100%
+rename from optimal_v4/input_limit_v4.py
+rename to old/optimal_v4/input_limit_v4.py
+diff --git a/optimal_v4/models/lqr_bryson.json b/old/optimal_v4/models/lqr_bryson.json
+similarity index 100%
+rename from optimal_v4/models/lqr_bryson.json
+rename to old/optimal_v4/models/lqr_bryson.json
+diff --git a/optimal_v4/models/pid_gains_manual.json b/old/optimal_v4/models/pid_gains_manual.json
+similarity index 100%
+rename from optimal_v4/models/pid_gains_manual.json
+rename to old/optimal_v4/models/pid_gains_manual.json
+diff --git a/optimal_v4/models/pid_tuning_log.csv b/old/optimal_v4/models/pid_tuning_log.csv
+similarity index 100%
+rename from optimal_v4/models/pid_tuning_log.csv
+rename to old/optimal_v4/models/pid_tuning_log.csv
+diff --git a/optimal_v4/models/ppo_v4.json b/old/optimal_v4/models/ppo_v4.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4.json
+rename to old/optimal_v4/models/ppo_v4.json
+diff --git a/optimal_v4/models/ppo_v4.zip b/old/optimal_v4/models/ppo_v4.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4.zip
+rename to old/optimal_v4/models/ppo_v4.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5.json b/old/optimal_v4/models/ppo_v4_fmax12.5.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5.zip b/old/optimal_v4/models/ppo_v4_fmax12.5.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/reward_config.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/reward_config.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/reward_config.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/reward_config.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0.log b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed0.log
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0.log
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/history.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/selected.zip b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed0/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1.log b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed1.log
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1.log
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/history.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/selected.zip b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed1/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2.log b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed2.log
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2.log
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/history.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/selected.zip b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed2/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3.log b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed3.log
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3.log
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/history.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/selected.zip b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed3/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4.log b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed4.log
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4.log
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/history.json b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/selected.zip b/old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax12.5_runs/seed4/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50.json b/old/optimal_v4/models/ppo_v4_fmax50.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50.json
+rename to old/optimal_v4/models/ppo_v4_fmax50.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50.zip b/old/optimal_v4/models/ppo_v4_fmax50.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/reward_config.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/reward_config.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/reward_config.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/reward_config.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed0.log b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed0.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed0.log
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed0.log
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed0/history.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed0/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed0/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed0/selected.zip b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed0/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed0/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed1.log b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed1.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed1.log
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed1.log
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed1/history.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed1/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed1/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed1/selected.zip b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed1/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed1/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed2.log b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed2.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed2.log
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed2.log
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed2/history.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed2/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed2/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed2/selected.zip b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed2/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed2/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed3.log b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed3.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed3.log
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed3.log
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed3/history.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed3/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed3/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed3/selected.zip b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed3/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed3/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed4.log b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed4.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed4.log
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed4.log
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed4/history.json b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed4/history.json
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed4/history.json
+diff --git a/optimal_v4/models/ppo_v4_fmax50_runs/seed4/selected.zip b/old/optimal_v4/models/ppo_v4_fmax50_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_fmax50_runs/seed4/selected.zip
+rename to old/optimal_v4/models/ppo_v4_fmax50_runs/seed4/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_runs/reward_config.json b/old/optimal_v4/models/ppo_v4_runs/reward_config.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/reward_config.json
+rename to old/optimal_v4/models/ppo_v4_runs/reward_config.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed0.log b/old/optimal_v4/models/ppo_v4_runs/seed0.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed0.log
+rename to old/optimal_v4/models/ppo_v4_runs/seed0.log
+diff --git a/optimal_v4/models/ppo_v4_runs/seed0/history.json b/old/optimal_v4/models/ppo_v4_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed0/history.json
+rename to old/optimal_v4/models/ppo_v4_runs/seed0/history.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed0/selected.zip b/old/optimal_v4/models/ppo_v4_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed0/selected.zip
+rename to old/optimal_v4/models/ppo_v4_runs/seed0/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_runs/seed1.log b/old/optimal_v4/models/ppo_v4_runs/seed1.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed1.log
+rename to old/optimal_v4/models/ppo_v4_runs/seed1.log
+diff --git a/optimal_v4/models/ppo_v4_runs/seed1/history.json b/old/optimal_v4/models/ppo_v4_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed1/history.json
+rename to old/optimal_v4/models/ppo_v4_runs/seed1/history.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed1/selected.zip b/old/optimal_v4/models/ppo_v4_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed1/selected.zip
+rename to old/optimal_v4/models/ppo_v4_runs/seed1/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_runs/seed2.log b/old/optimal_v4/models/ppo_v4_runs/seed2.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed2.log
+rename to old/optimal_v4/models/ppo_v4_runs/seed2.log
+diff --git a/optimal_v4/models/ppo_v4_runs/seed2/history.json b/old/optimal_v4/models/ppo_v4_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed2/history.json
+rename to old/optimal_v4/models/ppo_v4_runs/seed2/history.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed2/selected.zip b/old/optimal_v4/models/ppo_v4_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed2/selected.zip
+rename to old/optimal_v4/models/ppo_v4_runs/seed2/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_runs/seed3.log b/old/optimal_v4/models/ppo_v4_runs/seed3.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed3.log
+rename to old/optimal_v4/models/ppo_v4_runs/seed3.log
+diff --git a/optimal_v4/models/ppo_v4_runs/seed3/history.json b/old/optimal_v4/models/ppo_v4_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed3/history.json
+rename to old/optimal_v4/models/ppo_v4_runs/seed3/history.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed3/selected.zip b/old/optimal_v4/models/ppo_v4_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed3/selected.zip
+rename to old/optimal_v4/models/ppo_v4_runs/seed3/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_runs/seed4.log b/old/optimal_v4/models/ppo_v4_runs/seed4.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed4.log
+rename to old/optimal_v4/models/ppo_v4_runs/seed4.log
+diff --git a/optimal_v4/models/ppo_v4_runs/seed4/history.json b/old/optimal_v4/models/ppo_v4_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed4/history.json
+rename to old/optimal_v4/models/ppo_v4_runs/seed4/history.json
+diff --git a/optimal_v4/models/ppo_v4_runs/seed4/selected.zip b/old/optimal_v4/models/ppo_v4_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_runs/seed4/selected.zip
+rename to old/optimal_v4/models/ppo_v4_runs/seed4/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15.json b/old/optimal_v4/models/ppo_v4_thmax15.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15.json
+rename to old/optimal_v4/models/ppo_v4_thmax15.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15.zip b/old/optimal_v4/models/ppo_v4_thmax15.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/reward_config.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/reward_config.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/reward_config.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/reward_config.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed0.log b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed0.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed0.log
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed0.log
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed0/history.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed0/history.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed0/history.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed0/selected.zip b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed0/selected.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed0/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed1.log b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed1.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed1.log
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed1.log
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed1/history.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed1/history.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed1/history.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed1/selected.zip b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed1/selected.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed1/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed2.log b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed2.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed2.log
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed2.log
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed2/history.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed2/history.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed2/history.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed2/selected.zip b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed2/selected.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed2/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed3.log b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed3.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed3.log
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed3.log
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed3/history.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed3/history.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed3/history.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed3/selected.zip b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed3/selected.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed3/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed4.log b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed4.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed4.log
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed4.log
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed4/history.json b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed4/history.json
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed4/history.json
+diff --git a/optimal_v4/models/ppo_v4_thmax15_runs/seed4/selected.zip b/old/optimal_v4/models/ppo_v4_thmax15_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_thmax15_runs/seed4/selected.zip
+rename to old/optimal_v4/models/ppo_v4_thmax15_runs/seed4/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100.json b/old/optimal_v4/models/ppo_v4_xdmax100.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100.zip b/old/optimal_v4/models/ppo_v4_xdmax100.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/reward_config.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/reward_config.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/reward_config.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/reward_config.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed0.log b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed0.log
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0.log
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/history.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed0/history.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/history.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/selected.zip b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed0/selected.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed0/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed1.log b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed1.log
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1.log
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/history.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed1/history.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/history.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/selected.zip b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed1/selected.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed1/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed2.log b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed2.log
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2.log
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/history.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed2/history.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/history.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/selected.zip b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed2/selected.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed2/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed3.log b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed3.log
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3.log
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/history.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed3/history.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/history.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/selected.zip b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed3/selected.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed3/selected.zip
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed4.log b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4.log
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed4.log
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4.log
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/history.json b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed4/history.json
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/history.json
+diff --git a/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/selected.zip b/old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v4/models/ppo_v4_xdmax100_runs/seed4/selected.zip
+rename to old/optimal_v4/models/ppo_v4_xdmax100_runs/seed4/selected.zip
+diff --git a/optimal_v4/pid_tuning_v4.py b/old/optimal_v4/pid_tuning_v4.py
+similarity index 100%
+rename from optimal_v4/pid_tuning_v4.py
+rename to old/optimal_v4/pid_tuning_v4.py
+diff --git a/optimal_v4/ppo_v4.py b/old/optimal_v4/ppo_v4.py
+similarity index 100%
+rename from optimal_v4/ppo_v4.py
+rename to old/optimal_v4/ppo_v4.py
+diff --git a/optimal_v4/results/analysis/analysis.json b/old/optimal_v4/results/analysis/analysis.json
+similarity index 100%
+rename from optimal_v4/results/analysis/analysis.json
+rename to old/optimal_v4/results/analysis/analysis.json
+diff --git a/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_config.json b/old/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_config.json
+similarity index 100%
+rename from optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_config.json
+rename to old/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_config.json
+diff --git a/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_patch.diff b/old/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_patch.diff
+similarity index 100%
+rename from optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_patch.diff
+rename to old/optimal_v4/results/archive/ppo_stop_penalty_attempt/reward_patch.diff
+diff --git a/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed0_history.json b/old/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed0_history.json
+similarity index 100%
+rename from optimal_v4/results/archive/ppo_stop_penalty_attempt/seed0_history.json
+rename to old/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed0_history.json
+diff --git a/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed1_history.json b/old/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed1_history.json
+similarity index 100%
+rename from optimal_v4/results/archive/ppo_stop_penalty_attempt/seed1_history.json
+rename to old/optimal_v4/results/archive/ppo_stop_penalty_attempt/seed1_history.json
+diff --git a/optimal_v4/results/input_limit/by_angle.csv b/old/optimal_v4/results/input_limit/by_angle.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/by_angle.csv
+rename to old/optimal_v4/results/input_limit/by_angle.csv
+diff --git a/optimal_v4/results/input_limit/check_pid_gain.csv b/old/optimal_v4/results/input_limit/check_pid_gain.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain.csv
+rename to old/optimal_v4/results/input_limit/check_pid_gain.csv
+diff --git a/optimal_v4/results/input_limit/check_pid_gain_by_angle.csv b/old/optimal_v4/results/input_limit/check_pid_gain_by_angle.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain_by_angle.csv
+rename to old/optimal_v4/results/input_limit/check_pid_gain_by_angle.csv
+diff --git a/optimal_v4/results/input_limit/check_pid_gain_by_angle_quick.csv b/old/optimal_v4/results/input_limit/check_pid_gain_by_angle_quick.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain_by_angle_quick.csv
+rename to old/optimal_v4/results/input_limit/check_pid_gain_by_angle_quick.csv
+diff --git a/optimal_v4/results/input_limit/check_pid_gain_info.json b/old/optimal_v4/results/input_limit/check_pid_gain_info.json
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain_info.json
+rename to old/optimal_v4/results/input_limit/check_pid_gain_info.json
+diff --git a/optimal_v4/results/input_limit/check_pid_gain_info_quick.json b/old/optimal_v4/results/input_limit/check_pid_gain_info_quick.json
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain_info_quick.json
+rename to old/optimal_v4/results/input_limit/check_pid_gain_info_quick.json
+diff --git a/optimal_v4/results/input_limit/check_pid_gain_quick.csv b/old/optimal_v4/results/input_limit/check_pid_gain_quick.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_pid_gain_quick.csv
+rename to old/optimal_v4/results/input_limit/check_pid_gain_quick.csv
+diff --git a/optimal_v4/results/input_limit/check_ppo_linear.json b/old/optimal_v4/results/input_limit/check_ppo_linear.json
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_ppo_linear.json
+rename to old/optimal_v4/results/input_limit/check_ppo_linear.json
+diff --git a/optimal_v4/results/input_limit/check_summary.csv b/old/optimal_v4/results/input_limit/check_summary.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/check_summary.csv
+rename to old/optimal_v4/results/input_limit/check_summary.csv
+diff --git a/optimal_v4/results/input_limit/summary.csv b/old/optimal_v4/results/input_limit/summary.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/summary.csv
+rename to old/optimal_v4/results/input_limit/summary.csv
+diff --git a/optimal_v4/results/input_limit/table13_fref.csv b/old/optimal_v4/results/input_limit/table13_fref.csv
+similarity index 100%
+rename from optimal_v4/results/input_limit/table13_fref.csv
+rename to old/optimal_v4/results/input_limit/table13_fref.csv
+diff --git a/optimal_v4/results/pid_tuning/pareto_check.csv b/old/optimal_v4/results/pid_tuning/pareto_check.csv
+similarity index 100%
+rename from optimal_v4/results/pid_tuning/pareto_check.csv
+rename to old/optimal_v4/results/pid_tuning/pareto_check.csv
+diff --git a/optimal_v4/results/pid_tuning/pareto_check_final.csv b/old/optimal_v4/results/pid_tuning/pareto_check_final.csv
+similarity index 100%
+rename from optimal_v4/results/pid_tuning/pareto_check_final.csv
+rename to old/optimal_v4/results/pid_tuning/pareto_check_final.csv
+diff --git a/optimal_v4/results/sensitivity/lqr.csv b/old/optimal_v4/results/sensitivity/lqr.csv
+similarity index 100%
+rename from optimal_v4/results/sensitivity/lqr.csv
+rename to old/optimal_v4/results/sensitivity/lqr.csv
+diff --git a/optimal_v4/results/sensitivity/pid.csv b/old/optimal_v4/results/sensitivity/pid.csv
+similarity index 100%
+rename from optimal_v4/results/sensitivity/pid.csv
+rename to old/optimal_v4/results/sensitivity/pid.csv
+diff --git a/optimal_v4/results/sensitivity/ppo.csv b/old/optimal_v4/results/sensitivity/ppo.csv
+similarity index 100%
+rename from optimal_v4/results/sensitivity/ppo.csv
+rename to old/optimal_v4/results/sensitivity/ppo.csv
+diff --git a/optimal_v4/results/test/by_angle.csv b/old/optimal_v4/results/test/by_angle.csv
+similarity index 100%
+rename from optimal_v4/results/test/by_angle.csv
+rename to old/optimal_v4/results/test/by_angle.csv
+diff --git a/optimal_v4/results/test/compare_trials.csv b/old/optimal_v4/results/test/compare_trials.csv
+similarity index 100%
+rename from optimal_v4/results/test/compare_trials.csv
+rename to old/optimal_v4/results/test/compare_trials.csv
+diff --git a/optimal_v4/results/test/paired_diff.csv b/old/optimal_v4/results/test/paired_diff.csv
+similarity index 100%
+rename from optimal_v4/results/test/paired_diff.csv
+rename to old/optimal_v4/results/test/paired_diff.csv
+diff --git a/optimal_v4/results/test/ppo_v4_summary.json b/old/optimal_v4/results/test/ppo_v4_summary.json
+similarity index 100%
+rename from optimal_v4/results/test/ppo_v4_summary.json
+rename to old/optimal_v4/results/test/ppo_v4_summary.json
+diff --git a/optimal_v4/results/test/ppo_v4_trials.csv b/old/optimal_v4/results/test/ppo_v4_trials.csv
+similarity index 100%
+rename from optimal_v4/results/test/ppo_v4_trials.csv
+rename to old/optimal_v4/results/test/ppo_v4_trials.csv
+diff --git a/optimal_v4/results/test/response_30deg_stats.csv b/old/optimal_v4/results/test/response_30deg_stats.csv
+similarity index 100%
+rename from optimal_v4/results/test/response_30deg_stats.csv
+rename to old/optimal_v4/results/test/response_30deg_stats.csv
+diff --git a/optimal_v4/results/test/table11_summary.csv b/old/optimal_v4/results/test/table11_summary.csv
+similarity index 100%
+rename from optimal_v4/results/test/table11_summary.csv
+rename to old/optimal_v4/results/test/table11_summary.csv
+diff --git a/optimal_v4/results/test/table11_summary.md b/old/optimal_v4/results/test/table11_summary.md
+similarity index 100%
+rename from optimal_v4/results/test/table11_summary.md
+rename to old/optimal_v4/results/test/table11_summary.md
+diff --git a/optimal_v4/results/val/by_angle.csv b/old/optimal_v4/results/val/by_angle.csv
+similarity index 100%
+rename from optimal_v4/results/val/by_angle.csv
+rename to old/optimal_v4/results/val/by_angle.csv
+diff --git a/optimal_v4/results/val/compare_trials.csv b/old/optimal_v4/results/val/compare_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/compare_trials.csv
+rename to old/optimal_v4/results/val/compare_trials.csv
+diff --git a/optimal_v4/results/val/paired_diff.csv b/old/optimal_v4/results/val/paired_diff.csv
+similarity index 100%
+rename from optimal_v4/results/val/paired_diff.csv
+rename to old/optimal_v4/results/val/paired_diff.csv
+diff --git a/optimal_v4/results/val/ppo_v4_fmax12.5_summary.json b/old/optimal_v4/results/val/ppo_v4_fmax12.5_summary.json
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_fmax12.5_summary.json
+rename to old/optimal_v4/results/val/ppo_v4_fmax12.5_summary.json
+diff --git a/optimal_v4/results/val/ppo_v4_fmax12.5_trials.csv b/old/optimal_v4/results/val/ppo_v4_fmax12.5_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_fmax12.5_trials.csv
+rename to old/optimal_v4/results/val/ppo_v4_fmax12.5_trials.csv
+diff --git a/optimal_v4/results/val/ppo_v4_fmax50_summary.json b/old/optimal_v4/results/val/ppo_v4_fmax50_summary.json
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_fmax50_summary.json
+rename to old/optimal_v4/results/val/ppo_v4_fmax50_summary.json
+diff --git a/optimal_v4/results/val/ppo_v4_fmax50_trials.csv b/old/optimal_v4/results/val/ppo_v4_fmax50_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_fmax50_trials.csv
+rename to old/optimal_v4/results/val/ppo_v4_fmax50_trials.csv
+diff --git a/optimal_v4/results/val/ppo_v4_summary.json b/old/optimal_v4/results/val/ppo_v4_summary.json
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_summary.json
+rename to old/optimal_v4/results/val/ppo_v4_summary.json
+diff --git a/optimal_v4/results/val/ppo_v4_thmax15_summary.json b/old/optimal_v4/results/val/ppo_v4_thmax15_summary.json
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_thmax15_summary.json
+rename to old/optimal_v4/results/val/ppo_v4_thmax15_summary.json
+diff --git a/optimal_v4/results/val/ppo_v4_thmax15_trials.csv b/old/optimal_v4/results/val/ppo_v4_thmax15_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_thmax15_trials.csv
+rename to old/optimal_v4/results/val/ppo_v4_thmax15_trials.csv
+diff --git a/optimal_v4/results/val/ppo_v4_trials.csv b/old/optimal_v4/results/val/ppo_v4_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_trials.csv
+rename to old/optimal_v4/results/val/ppo_v4_trials.csv
+diff --git a/optimal_v4/results/val/ppo_v4_xdmax100_summary.json b/old/optimal_v4/results/val/ppo_v4_xdmax100_summary.json
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_xdmax100_summary.json
+rename to old/optimal_v4/results/val/ppo_v4_xdmax100_summary.json
+diff --git a/optimal_v4/results/val/ppo_v4_xdmax100_trials.csv b/old/optimal_v4/results/val/ppo_v4_xdmax100_trials.csv
+similarity index 100%
+rename from optimal_v4/results/val/ppo_v4_xdmax100_trials.csv
+rename to old/optimal_v4/results/val/ppo_v4_xdmax100_trials.csv
+diff --git a/optimal_v4/results/val/response_30deg_stats.csv b/old/optimal_v4/results/val/response_30deg_stats.csv
+similarity index 100%
+rename from optimal_v4/results/val/response_30deg_stats.csv
+rename to old/optimal_v4/results/val/response_30deg_stats.csv
+diff --git a/optimal_v4/results/val/table11_summary.csv b/old/optimal_v4/results/val/table11_summary.csv
+similarity index 100%
+rename from optimal_v4/results/val/table11_summary.csv
+rename to old/optimal_v4/results/val/table11_summary.csv
+diff --git a/optimal_v4/results/val/table11_summary.md b/old/optimal_v4/results/val/table11_summary.md
+similarity index 100%
+rename from optimal_v4/results/val/table11_summary.md
+rename to old/optimal_v4/results/val/table11_summary.md
+diff --git a/optimal_v4/sensitivity_v4.py b/old/optimal_v4/sensitivity_v4.py
+similarity index 100%
+rename from optimal_v4/sensitivity_v4.py
+rename to old/optimal_v4/sensitivity_v4.py
+diff --git a/optimal_v5/README.md b/old/optimal_v5/README.md
+similarity index 100%
+rename from optimal_v5/README.md
+rename to old/optimal_v5/README.md
+diff --git a/optimal_v5/analysis_v5.py b/old/optimal_v5/analysis_v5.py
+similarity index 100%
+rename from optimal_v5/analysis_v5.py
+rename to old/optimal_v5/analysis_v5.py
+diff --git a/optimal_v5/angle_limit_v5.py b/old/optimal_v5/angle_limit_v5.py
+similarity index 100%
+rename from optimal_v5/angle_limit_v5.py
+rename to old/optimal_v5/angle_limit_v5.py
+diff --git a/optimal_v5/common_v5.py b/old/optimal_v5/common_v5.py
+similarity index 100%
+rename from optimal_v5/common_v5.py
+rename to old/optimal_v5/common_v5.py
+diff --git a/optimal_v5/compare_v5.py b/old/optimal_v5/compare_v5.py
+similarity index 100%
+rename from optimal_v5/compare_v5.py
+rename to old/optimal_v5/compare_v5.py
+diff --git a/optimal_v5/figures/upright_duration/angle_limit/fig_limit_map.png b/old/optimal_v5/figures/upright_duration/angle_limit/fig_limit_map.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/angle_limit/fig_limit_map.png
+rename to old/optimal_v5/figures/upright_duration/angle_limit/fig_limit_map.png
+diff --git a/optimal_v5/figures/upright_duration/angle_limit/fig_limit_response.png b/old/optimal_v5/figures/upright_duration/angle_limit/fig_limit_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/angle_limit/fig_limit_response.png
+rename to old/optimal_v5/figures/upright_duration/angle_limit/fig_limit_response.png
+diff --git a/optimal_v5/figures/upright_duration/angle_limit/fig_metrics_vs_angle.png b/old/optimal_v5/figures/upright_duration/angle_limit/fig_metrics_vs_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/angle_limit/fig_metrics_vs_angle.png
+rename to old/optimal_v5/figures/upright_duration/angle_limit/fig_metrics_vs_angle.png
+diff --git a/optimal_v5/figures/upright_duration/input_limit/check_pid_gain.png b/old/optimal_v5/figures/upright_duration/input_limit/check_pid_gain.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/input_limit/check_pid_gain.png
+rename to old/optimal_v5/figures/upright_duration/input_limit/check_pid_gain.png
+diff --git a/optimal_v5/figures/upright_duration/input_limit/fig4_upright_time_vs_flim.png b/old/optimal_v5/figures/upright_duration/input_limit/fig4_upright_time_vs_flim.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/input_limit/fig4_upright_time_vs_flim.png
+rename to old/optimal_v5/figures/upright_duration/input_limit/fig4_upright_time_vs_flim.png
+diff --git a/optimal_v5/figures/upright_duration/input_limit/fig_metrics_vs_flim.png b/old/optimal_v5/figures/upright_duration/input_limit/fig_metrics_vs_flim.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/input_limit/fig_metrics_vs_flim.png
+rename to old/optimal_v5/figures/upright_duration/input_limit/fig_metrics_vs_flim.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/history.png b/old/optimal_v5/figures/upright_duration/pid_tuning/history.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/history.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/history.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/sweep_kd_x.png b/old/optimal_v5/figures/upright_duration/pid_tuning/sweep_kd_x.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/sweep_kd_x.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/sweep_kd_x.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/sweep_ki_x.png b/old/optimal_v5/figures/upright_duration/pid_tuning/sweep_ki_x.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/sweep_ki_x.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/sweep_ki_x.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/sweep_kp_x.png b/old/optimal_v5/figures/upright_duration/pid_tuning/sweep_kp_x.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/sweep_kp_x.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/sweep_kp_x.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial01_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial01_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial01_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial01_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial01_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial01_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial01_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial01_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial02_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial02_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial02_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial02_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial02_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial02_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial02_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial02_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial03_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial03_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial03_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial03_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial03_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial03_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial03_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial03_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial04_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial04_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial04_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial04_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial04_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial04_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial04_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial04_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial05_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial05_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial05_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial05_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial05_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial05_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial05_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial05_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial06_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial06_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial06_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial06_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial06_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial06_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial06_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial06_response.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial07_by_angle.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial07_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial07_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial07_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/pid_tuning/trial07_response.png b/old/optimal_v5/figures/upright_duration/pid_tuning/trial07_response.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/pid_tuning/trial07_response.png
+rename to old/optimal_v5/figures/upright_duration/pid_tuning/trial07_response.png
+diff --git a/optimal_v5/figures/upright_duration/sensitivity/pid.png b/old/optimal_v5/figures/upright_duration/sensitivity/pid.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/sensitivity/pid.png
+rename to old/optimal_v5/figures/upright_duration/sensitivity/pid.png
+diff --git a/optimal_v5/figures/upright_duration/sensitivity/ppo.png b/old/optimal_v5/figures/upright_duration/sensitivity/ppo.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/sensitivity/ppo.png
+rename to old/optimal_v5/figures/upright_duration/sensitivity/ppo.png
+diff --git a/optimal_v5/figures/upright_duration/val/fig1_by_angle.png b/old/optimal_v5/figures/upright_duration/val/fig1_by_angle.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/val/fig1_by_angle.png
+rename to old/optimal_v5/figures/upright_duration/val/fig1_by_angle.png
+diff --git a/optimal_v5/figures/upright_duration/val/fig2_response_30deg.png b/old/optimal_v5/figures/upright_duration/val/fig2_response_30deg.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/val/fig2_response_30deg.png
+rename to old/optimal_v5/figures/upright_duration/val/fig2_response_30deg.png
+diff --git a/optimal_v5/figures/upright_duration/val/fig3_paired_diff.png b/old/optimal_v5/figures/upright_duration/val/fig3_paired_diff.png
+similarity index 100%
+rename from optimal_v5/figures/upright_duration/val/fig3_paired_diff.png
+rename to old/optimal_v5/figures/upright_duration/val/fig3_paired_diff.png
+diff --git a/optimal_v5/input_limit_pid_gain_v5.py b/old/optimal_v5/input_limit_pid_gain_v5.py
+similarity index 100%
+rename from optimal_v5/input_limit_pid_gain_v5.py
+rename to old/optimal_v5/input_limit_pid_gain_v5.py
+diff --git a/optimal_v5/input_limit_v5.py b/old/optimal_v5/input_limit_v5.py
+similarity index 100%
+rename from optimal_v5/input_limit_v5.py
+rename to old/optimal_v5/input_limit_v5.py
+diff --git a/optimal_v5/models/lqr_bryson.json b/old/optimal_v5/models/lqr_bryson.json
+similarity index 100%
+rename from optimal_v5/models/lqr_bryson.json
+rename to old/optimal_v5/models/lqr_bryson.json
+diff --git a/optimal_v5/models/pid_gains_manual.json b/old/optimal_v5/models/pid_gains_manual.json
+similarity index 100%
+rename from optimal_v5/models/pid_gains_manual.json
+rename to old/optimal_v5/models/pid_gains_manual.json
+diff --git a/optimal_v5/models/pid_tuning_upright_log.csv b/old/optimal_v5/models/pid_tuning_upright_log.csv
+similarity index 100%
+rename from optimal_v5/models/pid_tuning_upright_log.csv
+rename to old/optimal_v5/models/pid_tuning_upright_log.csv
+diff --git a/optimal_v5/models/ppo_v5_upright.json b/old/optimal_v5/models/ppo_v5_upright.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright.json
+rename to old/optimal_v5/models/ppo_v5_upright.json
+diff --git a/optimal_v5/models/ppo_v5_upright.zip b/old/optimal_v5/models/ppo_v5_upright.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright.zip
+rename to old/optimal_v5/models/ppo_v5_upright.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/evaluation_config.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/evaluation_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/evaluation_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/evaluation_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/reward_config.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/reward_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/reward_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/reward_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0.log b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed0/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1.log b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed1/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2.log b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed2/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3.log b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed3/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4.log b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax12.5_runs/seed4/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50.json b/old/optimal_v5/models/ppo_v5_upright_fmax50.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/evaluation_config.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/evaluation_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/evaluation_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/evaluation_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/reward_config.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/reward_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/reward_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/reward_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0.log b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed0/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1.log b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed1/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2.log b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed2/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3.log b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed3/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4.log b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4.log
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4.log
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/history.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selected.zip b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_fmax50_runs/seed4/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/evaluation_config.json b/old/optimal_v5/models/ppo_v5_upright_runs/evaluation_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/evaluation_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/evaluation_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/reward_config.json b/old/optimal_v5/models/ppo_v5_upright_runs/reward_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/reward_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/reward_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed0.log b/old/optimal_v5/models/ppo_v5_upright_runs/seed0.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed0.log
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed0.log
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed0/history.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed0/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed0/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed0/selected.zip b/old/optimal_v5/models/ppo_v5_upright_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed0/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed0/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed0/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed0/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed0/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed0/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed1.log b/old/optimal_v5/models/ppo_v5_upright_runs/seed1.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed1.log
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed1.log
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed1/history.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed1/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed1/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed1/selected.zip b/old/optimal_v5/models/ppo_v5_upright_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed1/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed1/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed1/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed1/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed1/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed1/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed2.log b/old/optimal_v5/models/ppo_v5_upright_runs/seed2.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed2.log
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed2.log
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed2/history.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed2/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed2/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed2/selected.zip b/old/optimal_v5/models/ppo_v5_upright_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed2/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed2/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed2/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed2/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed2/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed2/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed3.log b/old/optimal_v5/models/ppo_v5_upright_runs/seed3.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed3.log
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed3.log
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed3/history.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed3/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed3/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed3/selected.zip b/old/optimal_v5/models/ppo_v5_upright_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed3/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed3/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed3/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed3/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed3/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed3/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed4.log b/old/optimal_v5/models/ppo_v5_upright_runs/seed4.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed4.log
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed4.log
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed4/history.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed4/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed4/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed4/selected.zip b/old/optimal_v5/models/ppo_v5_upright_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed4/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed4/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_runs/seed4/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_runs/seed4/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_runs/seed4/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_runs/seed4/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15.json b/old/optimal_v5/models/ppo_v5_upright_thmax15.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/evaluation_config.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/evaluation_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/evaluation_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/evaluation_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/reward_config.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/reward_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/reward_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/reward_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0.log b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0.log
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0.log
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/history.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selected.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed0/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1.log b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1.log
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1.log
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/history.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selected.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed1/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2.log b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2.log
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2.log
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/history.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selected.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed2/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3.log b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3.log
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3.log
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/history.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selected.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed3/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4.log b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4.log
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4.log
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/history.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selected.zip b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_thmax15_runs/seed4/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/evaluation_config.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/evaluation_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/evaluation_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/evaluation_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/reward_config.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/reward_config.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/reward_config.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/reward_config.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0.log b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0.log
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0.log
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/history.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selected.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed0/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1.log b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1.log
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1.log
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/history.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selected.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed1/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2.log b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2.log
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2.log
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/history.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selected.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed2/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3.log b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3.log
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3.log
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/history.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selected.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed3/selection_scores.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4.log b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4.log
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4.log
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4.log
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/history.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/history.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/history.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/history.json
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selected.zip b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selected.zip
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selected.zip
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selected.zip
+diff --git a/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selection_scores.json b/old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selection_scores.json
+similarity index 100%
+rename from optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selection_scores.json
+rename to old/optimal_v5/models/ppo_v5_upright_xdmax100_runs/seed4/selection_scores.json
+diff --git a/optimal_v5/pid_tuning_v5.py b/old/optimal_v5/pid_tuning_v5.py
+similarity index 100%
+rename from optimal_v5/pid_tuning_v5.py
+rename to old/optimal_v5/pid_tuning_v5.py
+diff --git a/optimal_v5/ppo_v5.py b/old/optimal_v5/ppo_v5.py
+similarity index 100%
+rename from optimal_v5/ppo_v5.py
+rename to old/optimal_v5/ppo_v5.py
+diff --git a/optimal_v5/results/upright_duration/analysis/analysis.json b/old/optimal_v5/results/upright_duration/analysis/analysis.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/analysis/analysis.json
+rename to old/optimal_v5/results/upright_duration/analysis/analysis.json
+diff --git a/optimal_v5/results/upright_duration/angle_limit/summary.csv b/old/optimal_v5/results/upright_duration/angle_limit/summary.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/angle_limit/summary.csv
+rename to old/optimal_v5/results/upright_duration/angle_limit/summary.csv
+diff --git a/optimal_v5/results/upright_duration/angle_limit/summary.json b/old/optimal_v5/results/upright_duration/angle_limit/summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/angle_limit/summary.json
+rename to old/optimal_v5/results/upright_duration/angle_limit/summary.json
+diff --git a/optimal_v5/results/upright_duration/angle_limit/trials.csv b/old/optimal_v5/results/upright_duration/angle_limit/trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/angle_limit/trials.csv
+rename to old/optimal_v5/results/upright_duration/angle_limit/trials.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/by_angle.csv b/old/optimal_v5/results/upright_duration/input_limit/by_angle.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/by_angle.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/by_angle.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/check_pid_gain.csv b/old/optimal_v5/results/upright_duration/input_limit/check_pid_gain.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/check_pid_gain.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/check_pid_gain.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/check_pid_gain_by_angle.csv b/old/optimal_v5/results/upright_duration/input_limit/check_pid_gain_by_angle.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/check_pid_gain_by_angle.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/check_pid_gain_by_angle.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/check_pid_gain_info.json b/old/optimal_v5/results/upright_duration/input_limit/check_pid_gain_info.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/check_pid_gain_info.json
+rename to old/optimal_v5/results/upright_duration/input_limit/check_pid_gain_info.json
+diff --git a/optimal_v5/results/upright_duration/input_limit/check_ppo_linear.json b/old/optimal_v5/results/upright_duration/input_limit/check_ppo_linear.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/check_ppo_linear.json
+rename to old/optimal_v5/results/upright_duration/input_limit/check_ppo_linear.json
+diff --git a/optimal_v5/results/upright_duration/input_limit/check_summary.csv b/old/optimal_v5/results/upright_duration/input_limit/check_summary.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/check_summary.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/check_summary.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/summary.csv b/old/optimal_v5/results/upright_duration/input_limit/summary.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/summary.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/summary.csv
+diff --git a/optimal_v5/results/upright_duration/input_limit/table13_fref.csv b/old/optimal_v5/results/upright_duration/input_limit/table13_fref.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/input_limit/table13_fref.csv
+rename to old/optimal_v5/results/upright_duration/input_limit/table13_fref.csv
+diff --git a/optimal_v5/results/upright_duration/pid_tuning/pareto_check.csv b/old/optimal_v5/results/upright_duration/pid_tuning/pareto_check.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/pid_tuning/pareto_check.csv
+rename to old/optimal_v5/results/upright_duration/pid_tuning/pareto_check.csv
+diff --git a/optimal_v5/results/upright_duration/pid_tuning/sweep_kd_x.csv b/old/optimal_v5/results/upright_duration/pid_tuning/sweep_kd_x.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/pid_tuning/sweep_kd_x.csv
+rename to old/optimal_v5/results/upright_duration/pid_tuning/sweep_kd_x.csv
+diff --git a/optimal_v5/results/upright_duration/pid_tuning/sweep_ki_x.csv b/old/optimal_v5/results/upright_duration/pid_tuning/sweep_ki_x.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/pid_tuning/sweep_ki_x.csv
+rename to old/optimal_v5/results/upright_duration/pid_tuning/sweep_ki_x.csv
+diff --git a/optimal_v5/results/upright_duration/pid_tuning/sweep_kp_x.csv b/old/optimal_v5/results/upright_duration/pid_tuning/sweep_kp_x.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/pid_tuning/sweep_kp_x.csv
+rename to old/optimal_v5/results/upright_duration/pid_tuning/sweep_kp_x.csv
+diff --git a/optimal_v5/results/upright_duration/sensitivity/pid.csv b/old/optimal_v5/results/upright_duration/sensitivity/pid.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/sensitivity/pid.csv
+rename to old/optimal_v5/results/upright_duration/sensitivity/pid.csv
+diff --git a/optimal_v5/results/upright_duration/sensitivity/ppo.csv b/old/optimal_v5/results/upright_duration/sensitivity/ppo.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/sensitivity/ppo.csv
+rename to old/optimal_v5/results/upright_duration/sensitivity/ppo.csv
+diff --git a/optimal_v5/results/upright_duration/val/by_angle.csv b/old/optimal_v5/results/upright_duration/val/by_angle.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/by_angle.csv
+rename to old/optimal_v5/results/upright_duration/val/by_angle.csv
+diff --git a/optimal_v5/results/upright_duration/val/compare_trials.csv b/old/optimal_v5/results/upright_duration/val/compare_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/compare_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/compare_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/paired_diff.csv b/old/optimal_v5/results/upright_duration/val/paired_diff.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/paired_diff.csv
+rename to old/optimal_v5/results/upright_duration/val/paired_diff.csv
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_summary.json b/old/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_summary.json
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_summary.json
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_trials.csv b/old/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_fmax12.5_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_summary.json b/old/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_fmax50_summary.json
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_summary.json
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_trials.csv b/old/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_fmax50_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_fmax50_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_summary.json b/old/optimal_v5/results/upright_duration/val/ppo_v5_summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_summary.json
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_summary.json
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_summary.json b/old/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_thmax15_summary.json
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_summary.json
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_trials.csv b/old/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_thmax15_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_thmax15_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_trials.csv b/old/optimal_v5/results/upright_duration/val/ppo_v5_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_summary.json b/old/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_summary.json
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_summary.json
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_summary.json
+diff --git a/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_trials.csv b/old/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_trials.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_trials.csv
+rename to old/optimal_v5/results/upright_duration/val/ppo_v5_xdmax100_trials.csv
+diff --git a/optimal_v5/results/upright_duration/val/response_30deg_stats.csv b/old/optimal_v5/results/upright_duration/val/response_30deg_stats.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/response_30deg_stats.csv
+rename to old/optimal_v5/results/upright_duration/val/response_30deg_stats.csv
+diff --git a/optimal_v5/results/upright_duration/val/table11_summary.csv b/old/optimal_v5/results/upright_duration/val/table11_summary.csv
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/table11_summary.csv
+rename to old/optimal_v5/results/upright_duration/val/table11_summary.csv
+diff --git a/optimal_v5/results/upright_duration/val/table11_summary.md b/old/optimal_v5/results/upright_duration/val/table11_summary.md
+similarity index 100%
+rename from optimal_v5/results/upright_duration/val/table11_summary.md
+rename to old/optimal_v5/results/upright_duration/val/table11_summary.md
+diff --git a/optimal_v5/sensitivity_v5.py b/old/optimal_v5/sensitivity_v5.py
+similarity index 100%
+rename from optimal_v5/sensitivity_v5.py
+rename to old/optimal_v5/sensitivity_v5.py
+diff --git a/optimal_v5/tests/test_upright_duration.py b/old/optimal_v5/tests/test_upright_duration.py
+similarity index 100%
+rename from optimal_v5/tests/test_upright_duration.py
+rename to old/optimal_v5/tests/test_upright_duration.py
+diff --git a/results/angle_compare/mc_trials.csv b/old/results/angle_compare/mc_trials.csv
+similarity index 100%
+rename from results/angle_compare/mc_trials.csv
+rename to old/results/angle_compare/mc_trials.csv
+diff --git a/results/angle_compare/metrics_long.csv b/old/results/angle_compare/metrics_long.csv
+similarity index 100%
+rename from results/angle_compare/metrics_long.csv
+rename to old/results/angle_compare/metrics_long.csv
+diff --git a/results/angle_compare/metrics_vs_angle.png b/old/results/angle_compare/metrics_vs_angle.png
+similarity index 100%
+rename from results/angle_compare/metrics_vs_angle.png
+rename to old/results/angle_compare/metrics_vs_angle.png
+diff --git a/results/angle_compare/overshoot_vs_angle.png b/old/results/angle_compare/overshoot_vs_angle.png
+similarity index 100%
+rename from results/angle_compare/overshoot_vs_angle.png
+rename to old/results/angle_compare/overshoot_vs_angle.png
+diff --git a/results/angle_compare/raw/theta0_+10deg_LQR.csv b/old/results/angle_compare/raw/theta0_+10deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+10deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+10deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+10deg_PID.csv b/old/results/angle_compare/raw/theta0_+10deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+10deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+10deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+10deg_PPO.csv b/old/results/angle_compare/raw/theta0_+10deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+10deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+10deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_+15deg_LQR.csv b/old/results/angle_compare/raw/theta0_+15deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+15deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+15deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+15deg_PID.csv b/old/results/angle_compare/raw/theta0_+15deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+15deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+15deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+15deg_PPO.csv b/old/results/angle_compare/raw/theta0_+15deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+15deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+15deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_+20deg_LQR.csv b/old/results/angle_compare/raw/theta0_+20deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+20deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+20deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+20deg_PID.csv b/old/results/angle_compare/raw/theta0_+20deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+20deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+20deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+20deg_PPO.csv b/old/results/angle_compare/raw/theta0_+20deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+20deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+20deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_+25deg_LQR.csv b/old/results/angle_compare/raw/theta0_+25deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+25deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+25deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+25deg_PID.csv b/old/results/angle_compare/raw/theta0_+25deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+25deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+25deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+25deg_PPO.csv b/old/results/angle_compare/raw/theta0_+25deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+25deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+25deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_+30deg_LQR.csv b/old/results/angle_compare/raw/theta0_+30deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+30deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+30deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+30deg_PID.csv b/old/results/angle_compare/raw/theta0_+30deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+30deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+30deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+30deg_PPO.csv b/old/results/angle_compare/raw/theta0_+30deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+30deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+30deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_+5deg_LQR.csv b/old/results/angle_compare/raw/theta0_+5deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+5deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_+5deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_+5deg_PID.csv b/old/results/angle_compare/raw/theta0_+5deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+5deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_+5deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_+5deg_PPO.csv b/old/results/angle_compare/raw/theta0_+5deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_+5deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_+5deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-10deg_LQR.csv b/old/results/angle_compare/raw/theta0_-10deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-10deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-10deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-10deg_PID.csv b/old/results/angle_compare/raw/theta0_-10deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-10deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-10deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-10deg_PPO.csv b/old/results/angle_compare/raw/theta0_-10deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-10deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-10deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-15deg_LQR.csv b/old/results/angle_compare/raw/theta0_-15deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-15deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-15deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-15deg_PID.csv b/old/results/angle_compare/raw/theta0_-15deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-15deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-15deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-15deg_PPO.csv b/old/results/angle_compare/raw/theta0_-15deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-15deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-15deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-20deg_LQR.csv b/old/results/angle_compare/raw/theta0_-20deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-20deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-20deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-20deg_PID.csv b/old/results/angle_compare/raw/theta0_-20deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-20deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-20deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-20deg_PPO.csv b/old/results/angle_compare/raw/theta0_-20deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-20deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-20deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-25deg_LQR.csv b/old/results/angle_compare/raw/theta0_-25deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-25deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-25deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-25deg_PID.csv b/old/results/angle_compare/raw/theta0_-25deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-25deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-25deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-25deg_PPO.csv b/old/results/angle_compare/raw/theta0_-25deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-25deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-25deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-30deg_LQR.csv b/old/results/angle_compare/raw/theta0_-30deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-30deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-30deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-30deg_PID.csv b/old/results/angle_compare/raw/theta0_-30deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-30deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-30deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-30deg_PPO.csv b/old/results/angle_compare/raw/theta0_-30deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-30deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-30deg_PPO.csv
+diff --git a/results/angle_compare/raw/theta0_-5deg_LQR.csv b/old/results/angle_compare/raw/theta0_-5deg_LQR.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-5deg_LQR.csv
+rename to old/results/angle_compare/raw/theta0_-5deg_LQR.csv
+diff --git a/results/angle_compare/raw/theta0_-5deg_PID.csv b/old/results/angle_compare/raw/theta0_-5deg_PID.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-5deg_PID.csv
+rename to old/results/angle_compare/raw/theta0_-5deg_PID.csv
+diff --git a/results/angle_compare/raw/theta0_-5deg_PPO.csv b/old/results/angle_compare/raw/theta0_-5deg_PPO.csv
+similarity index 100%
+rename from results/angle_compare/raw/theta0_-5deg_PPO.csv
+rename to old/results/angle_compare/raw/theta0_-5deg_PPO.csv
+diff --git a/results/angle_compare/summary_by_controller.csv b/old/results/angle_compare/summary_by_controller.csv
+similarity index 100%
+rename from results/angle_compare/summary_by_controller.csv
+rename to old/results/angle_compare/summary_by_controller.csv
+diff --git a/results/angle_compare/table_by_angle.csv b/old/results/angle_compare/table_by_angle.csv
+similarity index 100%
+rename from results/angle_compare/table_by_angle.csv
+rename to old/results/angle_compare/table_by_angle.csv
+diff --git a/results/angle_compare/table_metrics.png b/old/results/angle_compare/table_metrics.png
+similarity index 100%
+rename from results/angle_compare/table_metrics.png
+rename to old/results/angle_compare/table_metrics.png
+diff --git a/results/angle_compare/table_overshoot.png b/old/results/angle_compare/table_overshoot.png
+similarity index 100%
+rename from results/angle_compare/table_overshoot.png
+rename to old/results/angle_compare/table_overshoot.png
+diff --git a/results/angle_compare/timeseries/theta0_+05deg.png b/old/results/angle_compare/timeseries/theta0_+05deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+05deg.png
+rename to old/results/angle_compare/timeseries/theta0_+05deg.png
+diff --git a/results/angle_compare/timeseries/theta0_+10deg.png b/old/results/angle_compare/timeseries/theta0_+10deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+10deg.png
+rename to old/results/angle_compare/timeseries/theta0_+10deg.png
+diff --git a/results/angle_compare/timeseries/theta0_+15deg.png b/old/results/angle_compare/timeseries/theta0_+15deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+15deg.png
+rename to old/results/angle_compare/timeseries/theta0_+15deg.png
+diff --git a/results/angle_compare/timeseries/theta0_+20deg.png b/old/results/angle_compare/timeseries/theta0_+20deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+20deg.png
+rename to old/results/angle_compare/timeseries/theta0_+20deg.png
+diff --git a/results/angle_compare/timeseries/theta0_+25deg.png b/old/results/angle_compare/timeseries/theta0_+25deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+25deg.png
+rename to old/results/angle_compare/timeseries/theta0_+25deg.png
+diff --git a/results/angle_compare/timeseries/theta0_+30deg.png b/old/results/angle_compare/timeseries/theta0_+30deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_+30deg.png
+rename to old/results/angle_compare/timeseries/theta0_+30deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-05deg.png b/old/results/angle_compare/timeseries/theta0_-05deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-05deg.png
+rename to old/results/angle_compare/timeseries/theta0_-05deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-10deg.png b/old/results/angle_compare/timeseries/theta0_-10deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-10deg.png
+rename to old/results/angle_compare/timeseries/theta0_-10deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-15deg.png b/old/results/angle_compare/timeseries/theta0_-15deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-15deg.png
+rename to old/results/angle_compare/timeseries/theta0_-15deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-20deg.png b/old/results/angle_compare/timeseries/theta0_-20deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-20deg.png
+rename to old/results/angle_compare/timeseries/theta0_-20deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-25deg.png b/old/results/angle_compare/timeseries/theta0_-25deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-25deg.png
+rename to old/results/angle_compare/timeseries/theta0_-25deg.png
+diff --git a/results/angle_compare/timeseries/theta0_-30deg.png b/old/results/angle_compare/timeseries/theta0_-30deg.png
+similarity index 100%
+rename from results/angle_compare/timeseries/theta0_-30deg.png
+rename to old/results/angle_compare/timeseries/theta0_-30deg.png
+diff --git a/results/angle_compare/timeseries_by_controller.png b/old/results/angle_compare/timeseries_by_controller.png
+similarity index 100%
+rename from results/angle_compare/timeseries_by_controller.png
+rename to old/results/angle_compare/timeseries_by_controller.png
+diff --git a/results/angle_compare/timeseries_overview_F.png b/old/results/angle_compare/timeseries_overview_F.png
+similarity index 100%
+rename from results/angle_compare/timeseries_overview_F.png
+rename to old/results/angle_compare/timeseries_overview_F.png
+diff --git a/results/angle_compare/timeseries_overview_theta.png b/old/results/angle_compare/timeseries_overview_theta.png
+similarity index 100%
+rename from results/angle_compare/timeseries_overview_theta.png
+rename to old/results/angle_compare/timeseries_overview_theta.png
+diff --git a/results/angle_compare/timeseries_overview_x.png b/old/results/angle_compare/timeseries_overview_x.png
+similarity index 100%
+rename from results/angle_compare/timeseries_overview_x.png
+rename to old/results/angle_compare/timeseries_overview_x.png
+diff --git a/results/angle_sweep/sweep_fail_cases.png b/old/results/angle_sweep/sweep_fail_cases.png
+similarity index 100%
+rename from results/angle_sweep/sweep_fail_cases.png
+rename to old/results/angle_sweep/sweep_fail_cases.png
+diff --git a/results/angle_sweep/sweep_map.png b/old/results/angle_sweep/sweep_map.png
+similarity index 100%
+rename from results/angle_sweep/sweep_map.png
+rename to old/results/angle_sweep/sweep_map.png
+diff --git a/results/angle_sweep/sweep_results.csv b/old/results/angle_sweep/sweep_results.csv
+similarity index 100%
+rename from results/angle_sweep/sweep_results.csv
+rename to old/results/angle_sweep/sweep_results.csv
+diff --git a/results/angle_sweep/sweep_summary.csv b/old/results/angle_sweep/sweep_summary.csv
+similarity index 100%
+rename from results/angle_sweep/sweep_summary.csv
+rename to old/results/angle_sweep/sweep_summary.csv
+diff --git a/results/angle_sweep/sweep_trend.png b/old/results/angle_sweep/sweep_trend.png
+similarity index 100%
+rename from results/angle_sweep/sweep_trend.png
+rename to old/results/angle_sweep/sweep_trend.png
+diff --git a/results/metrics_eval/metrics_long.csv b/old/results/metrics_eval/metrics_long.csv
+similarity index 100%
+rename from results/metrics_eval/metrics_long.csv
+rename to old/results/metrics_eval/metrics_long.csv
+diff --git a/results/metrics_eval/metrics_primary.png b/old/results/metrics_eval/metrics_primary.png
+similarity index 100%
+rename from results/metrics_eval/metrics_primary.png
+rename to old/results/metrics_eval/metrics_primary.png
+diff --git a/results/metrics_eval/metrics_secondary.png b/old/results/metrics_eval/metrics_secondary.png
+similarity index 100%
+rename from results/metrics_eval/metrics_secondary.png
+rename to old/results/metrics_eval/metrics_secondary.png
+diff --git a/results/metrics_eval/raw/theta0_+10deg_LQR.csv b/old/results/metrics_eval/raw/theta0_+10deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+10deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_+10deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_+10deg_PID.csv b/old/results/metrics_eval/raw/theta0_+10deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+10deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_+10deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_+10deg_PPO.csv b/old/results/metrics_eval/raw/theta0_+10deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+10deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_+10deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_+15deg_LQR.csv b/old/results/metrics_eval/raw/theta0_+15deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+15deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_+15deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_+15deg_PID.csv b/old/results/metrics_eval/raw/theta0_+15deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+15deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_+15deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_+15deg_PPO.csv b/old/results/metrics_eval/raw/theta0_+15deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+15deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_+15deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_+20deg_LQR.csv b/old/results/metrics_eval/raw/theta0_+20deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+20deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_+20deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_+20deg_PID.csv b/old/results/metrics_eval/raw/theta0_+20deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+20deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_+20deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_+20deg_PPO.csv b/old/results/metrics_eval/raw/theta0_+20deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+20deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_+20deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_+5deg_LQR.csv b/old/results/metrics_eval/raw/theta0_+5deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+5deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_+5deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_+5deg_PID.csv b/old/results/metrics_eval/raw/theta0_+5deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+5deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_+5deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_+5deg_PPO.csv b/old/results/metrics_eval/raw/theta0_+5deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_+5deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_+5deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_-10deg_LQR.csv b/old/results/metrics_eval/raw/theta0_-10deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-10deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_-10deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_-10deg_PID.csv b/old/results/metrics_eval/raw/theta0_-10deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-10deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_-10deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_-10deg_PPO.csv b/old/results/metrics_eval/raw/theta0_-10deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-10deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_-10deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_-15deg_LQR.csv b/old/results/metrics_eval/raw/theta0_-15deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-15deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_-15deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_-15deg_PID.csv b/old/results/metrics_eval/raw/theta0_-15deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-15deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_-15deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_-15deg_PPO.csv b/old/results/metrics_eval/raw/theta0_-15deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-15deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_-15deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_-20deg_LQR.csv b/old/results/metrics_eval/raw/theta0_-20deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-20deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_-20deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_-20deg_PID.csv b/old/results/metrics_eval/raw/theta0_-20deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-20deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_-20deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_-20deg_PPO.csv b/old/results/metrics_eval/raw/theta0_-20deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-20deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_-20deg_PPO.csv
+diff --git a/results/metrics_eval/raw/theta0_-5deg_LQR.csv b/old/results/metrics_eval/raw/theta0_-5deg_LQR.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-5deg_LQR.csv
+rename to old/results/metrics_eval/raw/theta0_-5deg_LQR.csv
+diff --git a/results/metrics_eval/raw/theta0_-5deg_PID.csv b/old/results/metrics_eval/raw/theta0_-5deg_PID.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-5deg_PID.csv
+rename to old/results/metrics_eval/raw/theta0_-5deg_PID.csv
+diff --git a/results/metrics_eval/raw/theta0_-5deg_PPO.csv b/old/results/metrics_eval/raw/theta0_-5deg_PPO.csv
+similarity index 100%
+rename from results/metrics_eval/raw/theta0_-5deg_PPO.csv
+rename to old/results/metrics_eval/raw/theta0_-5deg_PPO.csv
+diff --git a/results/metrics_eval/success_table.csv b/old/results/metrics_eval/success_table.csv
+similarity index 100%
+rename from results/metrics_eval/success_table.csv
+rename to old/results/metrics_eval/success_table.csv
+diff --git a/results/metrics_eval/summary_by_controller.csv b/old/results/metrics_eval/summary_by_controller.csv
+similarity index 100%
+rename from results/metrics_eval/summary_by_controller.csv
+rename to old/results/metrics_eval/summary_by_controller.csv
+diff --git a/results/metrics_eval/table_by_angle.csv b/old/results/metrics_eval/table_by_angle.csv
+similarity index 100%
+rename from results/metrics_eval/table_by_angle.csv
+rename to old/results/metrics_eval/table_by_angle.csv
+diff --git a/results/metrics_eval/timeseries_overview.png b/old/results/metrics_eval/timeseries_overview.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_overview.png
+rename to old/results/metrics_eval/timeseries_overview.png
+diff --git a/results/metrics_eval/timeseries_overview_zoom.png b/old/results/metrics_eval/timeseries_overview_zoom.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_overview_zoom.png
+rename to old/results/metrics_eval/timeseries_overview_zoom.png
+diff --git a/results/metrics_eval/timeseries_theta0_+10deg.png b/old/results/metrics_eval/timeseries_theta0_+10deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_+10deg.png
+rename to old/results/metrics_eval/timeseries_theta0_+10deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_+15deg.png b/old/results/metrics_eval/timeseries_theta0_+15deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_+15deg.png
+rename to old/results/metrics_eval/timeseries_theta0_+15deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_+20deg.png b/old/results/metrics_eval/timeseries_theta0_+20deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_+20deg.png
+rename to old/results/metrics_eval/timeseries_theta0_+20deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_+5deg.png b/old/results/metrics_eval/timeseries_theta0_+5deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_+5deg.png
+rename to old/results/metrics_eval/timeseries_theta0_+5deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_-10deg.png b/old/results/metrics_eval/timeseries_theta0_-10deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_-10deg.png
+rename to old/results/metrics_eval/timeseries_theta0_-10deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_-15deg.png b/old/results/metrics_eval/timeseries_theta0_-15deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_-15deg.png
+rename to old/results/metrics_eval/timeseries_theta0_-15deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_-20deg.png b/old/results/metrics_eval/timeseries_theta0_-20deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_-20deg.png
+rename to old/results/metrics_eval/timeseries_theta0_-20deg.png
+diff --git a/results/metrics_eval/timeseries_theta0_-5deg.png b/old/results/metrics_eval/timeseries_theta0_-5deg.png
+similarity index 100%
+rename from results/metrics_eval/timeseries_theta0_-5deg.png
+rename to old/results/metrics_eval/timeseries_theta0_-5deg.png
+diff --git a/results/metrics_eval/tradeoff.png b/old/results/metrics_eval/tradeoff.png
+similarity index 100%
+rename from results/metrics_eval/tradeoff.png
+rename to old/results/metrics_eval/tradeoff.png
+diff --git a/results/optimal/budget_sweep.csv b/old/results/optimal/budget_sweep.csv
+similarity index 100%
+rename from results/optimal/budget_sweep.csv
+rename to old/results/optimal/budget_sweep.csv
+diff --git a/results/optimal/summary_bars.png b/old/results/optimal/summary_bars.png
+similarity index 100%
+rename from results/optimal/summary_bars.png
+rename to old/results/optimal/summary_bars.png
+diff --git a/results/optimal/test_by_angle.csv b/old/results/optimal/test_by_angle.csv
+similarity index 100%
+rename from results/optimal/test_by_angle.csv
+rename to old/results/optimal/test_by_angle.csv
+diff --git a/results/optimal/test_runs.csv b/old/results/optimal/test_runs.csv
+similarity index 100%
+rename from results/optimal/test_runs.csv
+rename to old/results/optimal/test_runs.csv
+diff --git a/results/optimal/test_summary.csv b/old/results/optimal/test_summary.csv
+similarity index 100%
+rename from results/optimal/test_summary.csv
+rename to old/results/optimal/test_summary.csv
+diff --git a/results/optimal/timeseries_theta30.png b/old/results/optimal/timeseries_theta30.png
+similarity index 100%
+rename from results/optimal/timeseries_theta30.png
+rename to old/results/optimal/timeseries_theta30.png
+diff --git a/results/optimal/tradeoff.png b/old/results/optimal/tradeoff.png
+similarity index 100%
+rename from results/optimal/tradeoff.png
+rename to old/results/optimal/tradeoff.png
+diff --git a/results/optimal/tradeoff_test.csv b/old/results/optimal/tradeoff_test.csv
+similarity index 100%
+rename from results/optimal/tradeoff_test.csv
+rename to old/results/optimal/tradeoff_test.csv
+diff --git a/simulator.py b/old/simulator.py
+similarity index 100%
+rename from simulator.py
+rename to old/simulator.py
