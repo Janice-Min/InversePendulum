@@ -1,0 +1,9 @@
+﻿controller,baseline_pos_cont_deg,baseline_pos_best_single_deg,baseline_pos_reached_limit,baseline_neg_cont_deg,baseline_neg_best_single_deg,baseline_neg_reached_limit,baseline_theta_max_deg,random_pos_cont_deg,random_neg_cont_deg,random_theta_max_deg
+PID,42.0,42.0,False,42.0,42.0,False,42.0,34.0,35.0,34.0
+LQR,47.0,47.0,False,47.0,47.0,False,47.0,41.0,41.0,41.0
+PPO_old,41.0,41.0,False,39.0,39.0,False,39.0,35.0,34.0,34.0
+PPO_s0,46.0,46.0,False,44.0,44.0,False,44.0,41.0,40.0,40.0
+PPO_s1,42.0,42.0,False,39.0,39.0,False,39.0,35.0,34.0,34.0
+PPO_s2,43.0,43.0,False,40.0,40.0,False,40.0,38.0,34.0,34.0
+PPO_s3,39.0,39.0,False,39.0,39.0,False,39.0,33.0,34.0,33.0
+PPO_s4,46.0,46.0,False,45.0,45.0,False,45.0,41.0,40.0,40.0

@@ -1,0 +1,8 @@
+{
+  "seed": 20261206,
+  "n": 600,
+  "rule": "common_v4.eval_states('test') 와 같은 규칙, TEST_SEED 만 변경",
+  "created": "2026-12-07T14:44:12",
+  "sha256": "cb767fd66a24616a1557e590c92000aca38f938889184845e5cd0c4499ebd4e9",
+  "ppo_selection_sha256": "b88acbeb6a4080122df140e0cf1ea18886266721d782c3be38dae396ead8f44c"
+}

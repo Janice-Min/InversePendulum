@@ -1,0 +1,20 @@
+{
+  "test_file": "test_states_s20261206.csv",
+  "test_sha256": "cb767fd66a24616a1557e590c92000aca38f938889184845e5cd0c4499ebd4e9",
+  "started": "2026-12-07T14:44:20",
+  "controllers": [
+    "PID",
+    "LQR",
+    "PPO_old",
+    "PPO_s0",
+    "PPO_s1",
+    "PPO_s2",
+    "PPO_s3",
+    "PPO_s4"
+  ],
+  "ppo_selection_sha256": "b88acbeb6a4080122df140e0cf1ea18886266721d782c3be38dae396ead8f44c",
+  "ppo_constraint": "upright",
+  "rerun_reason": null,
+  "previous": null,
+  "finished": "2026-12-07T14:44:55"
+}
