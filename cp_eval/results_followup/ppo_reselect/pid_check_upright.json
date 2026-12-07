@@ -1,0 +1,75 @@
+{
+  "note": "PID validation re-selection under report success definition (upright); no test used",
+  "created": "2026-12-07T14:13:58",
+  "source": "C:\\Users\\User\\Desktop\\semester_8\\urp\\optimal_v4\\pid_run02_equal\\validation_all.csv",
+  "frozen_gains": {
+    "kp_theta": 187.79535779883378,
+    "ki_theta": 0.0,
+    "kd_theta": 19.95480099200215,
+    "kp_x": 0.3891592707322511,
+    "ki_x": 0.0,
+    "kd_x": 23.62686412911683
+  },
+  "results": {
+    "feasible_pid_exact_strict": {
+      "gains": {
+        "kp_theta": 187.79535779883378,
+        "ki_theta": 0.0,
+        "kd_theta": 19.95480099200215,
+        "kp_x": 0.3891592707322511,
+        "ki_x": 0.0,
+        "kd_x": 23.62686412911683
+      },
+      "same_as_frozen": true,
+      "J": -0.26741732568484544,
+      "rmse_deg": 1.9561524128472683,
+      "ts": 0.6432666666666668,
+      "effort": 59.53222805306143
+    },
+    "feasible_pid_exact_verified-neutral": {
+      "gains": {
+        "kp_theta": 180.0,
+        "ki_theta": 100.0,
+        "kd_theta": 16.0,
+        "kp_x": 7.064133,
+        "ki_x": 0.0,
+        "kd_x": 16.484615
+      },
+      "same_as_frozen": false,
+      "J": -0.26878156486365135,
+      "rmse_deg": 1.9341169045892423,
+      "ts": 0.6417999999999999,
+      "effort": 63.46980942917659
+    },
+    "feasible_upright_strict": {
+      "gains": {
+        "kp_theta": 187.79535779883378,
+        "ki_theta": 0.0,
+        "kd_theta": 19.95480099200215,
+        "kp_x": 0.3891592707322511,
+        "ki_x": 0.0,
+        "kd_x": 23.62686412911683
+      },
+      "same_as_frozen": true,
+      "J": -0.26741732568484544,
+      "rmse_deg": 1.9561524128472683,
+      "ts": 0.6432666666666668,
+      "effort": 59.53222805306143
+    },
+    "feasible_upright_verified-neutral": {
+      "gains": {
+        "kp_theta": 180.0,
+        "ki_theta": 100.0,
+        "kd_theta": 16.0,
+        "kp_x": 7.064133,
+        "ki_x": 0.0,
+        "kd_x": 16.484615
+      },
+      "same_as_frozen": false,
+      "J": -0.26878156486365135,
+      "rmse_deg": 1.9341169045892423,
+      "ts": 0.6417999999999999,
+      "effort": 63.46980942917659
+    }
+  }
+}

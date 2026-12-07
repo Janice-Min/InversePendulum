@@ -1,0 +1,11 @@
+{
+  "gains": {
+    "kp_theta": 180.0,
+    "ki_theta": 100.0,
+    "kd_theta": 16.0,
+    "kp_x": 7.064133,
+    "ki_x": 0.0,
+    "kd_x": 16.484615
+  },
+  "note": "verified-neutral_primary (Ki allowed); validation-selected; no test used"
+}

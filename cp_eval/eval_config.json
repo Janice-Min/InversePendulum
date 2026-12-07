@@ -23,8 +23,7 @@
     "PPO": {"type": "ppo", "file": "models/ppo_best.zip", "backend": "numpy"}
   },
   "_controllers_python_example": {
-    "PID": {"type": "python", "file": "../cartpole_pid.py", "factory": "build_controller",
-            "sys_path": [".."], "kwargs": {}}
+    "PID_Ki": {"type": "pid", "file": "example/pid_gains_neutral.json", "i_lim_theta": 0.5, "i_lim_x": 1.0}
   },
 
   "metrics": {

@@ -1,0 +1,186 @@
+{
+  "note": "PPO follow-up: validation-selected with the PID selection function; no test used",
+  "created": "2026-12-07T14:35:57",
+  "constraint": "upright",
+  "constraint_text": "검증 600개 모두 마지막 2 s 동안 |θ|≤3°, |θ̇|≤0.2 rad/s (카트 정지 제외) + 레일 이탈 0",
+  "rule": [
+    "제약 만족 체크포인트만 → (RMSE, Ts, E) 파레토 → J 최소 (pid_followup_utils_v4: successful/pareto/score)",
+    "제약 만족 체크포인트가 없으면: 조건 만족 시행 수 ↓ → 레일 이탈 ↑ → J ↑ (constraint_met=false)",
+    "PID 의 극점 조건(strict)은 PPO 에 적용하지 않음"
+  ],
+  "weights": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "normalization": {
+    "objectives": [
+      "rmse_deg",
+      "ts_success",
+      "effort"
+    ],
+    "lo": [
+      2.7024212705560235,
+      0.606891891891892,
+      36.92737850255795
+    ],
+    "hi": [
+      4.829857753064486,
+      2.018378378378378,
+      429.4048850188828
+    ],
+    "source": "6D feasible design candidates"
+  },
+  "pid_reference": {
+    "file": "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\example\\pid_gains.json",
+    "J_val": -0.26741732568484544,
+    "gains": {
+      "kp_theta": 187.79535779883378,
+      "ki_theta": 0.0,
+      "kd_theta": 19.95480099200215,
+      "kp_x": 0.3891592707322511,
+      "ki_x": 0.0,
+      "kd_x": 23.62686412911683
+    }
+  },
+  "seeds": [
+    {
+      "seed": 0,
+      "selected_step": 400000,
+      "constraint_met": true,
+      "n_qualified_ckpts": 36,
+      "n_ckpts": 40,
+      "model": "cp_eval\\models\\ppo_val\\seed0_val.zip",
+      "sha256": "437bfca963f6ccf883f3ac6accb6ac3b4603b3bfa7a73f598cd458cedff3bc13",
+      "old_selected_step_design": 1650000,
+      "validation": {
+        "n": 600,
+        "n_success": 577,
+        "n_upright": 600,
+        "fail_rail": 0,
+        "fail_not_stopped": 23,
+        "fail_not_upright": 0,
+        "rmse_deg": 2.3950985187602134,
+        "ts_success": 0.5851299826689775,
+        "ts_upright": 0.5930333333333334,
+        "effort": 66.65955358495748,
+        "max_abs_x_max": 1.7985029264072587,
+        "J_pid_exact": -0.08411945827857883,
+        "J_upright": -0.07852014809033245
+      }
+    },
+    {
+      "seed": 1,
+      "selected_step": 200000,
+      "constraint_met": true,
+      "n_qualified_ckpts": 34,
+      "n_ckpts": 40,
+      "model": "cp_eval\\models\\ppo_val\\seed1_val.zip",
+      "sha256": "a985004c7490af12faf8e23c71bface099fe70efaea3f5f004d91ed23d0d5353",
+      "old_selected_step_design": 600000,
+      "validation": {
+        "n": 600,
+        "n_success": 521,
+        "n_upright": 600,
+        "fail_rail": 0,
+        "fail_not_stopped": 79,
+        "fail_not_upright": 0,
+        "rmse_deg": 2.339410750866047,
+        "ts_success": 0.64042226487524,
+        "ts_upright": 0.6732333333333334,
+        "effort": 56.74766796343528,
+        "max_abs_x_max": 1.7844199576142115,
+        "J_pid_exact": -0.09637702641679993,
+        "J_upright": -0.07313127183662849
+      }
+    },
+    {
+      "seed": 2,
+      "selected_step": 100000,
+      "constraint_met": true,
+      "n_qualified_ckpts": 5,
+      "n_ckpts": 40,
+      "model": "cp_eval\\models\\ppo_val\\seed2_val.zip",
+      "sha256": "e44f33278601f3ed54b4b6790e49514b3932351307f757a0201327cab4378764",
+      "old_selected_step_design": 500000,
+      "validation": {
+        "n": 600,
+        "n_success": 383,
+        "n_upright": 600,
+        "fail_rail": 0,
+        "fail_not_stopped": 217,
+        "fail_not_upright": 0,
+        "rmse_deg": 2.233429124045973,
+        "ts_success": 0.6569190600522192,
+        "ts_upright": 0.7854333333333333,
+        "effort": 39.31526836935062,
+        "max_abs_x_max": 1.90914312029659,
+        "J_pid_exact": -0.1789223835961975,
+        "J_upright": -0.08787349682929999
+      }
+    },
+    {
+      "seed": 3,
+      "selected_step": 250000,
+      "constraint_met": true,
+      "n_qualified_ckpts": 7,
+      "n_ckpts": 40,
+      "model": "cp_eval\\models\\ppo_val\\seed3_val.zip",
+      "sha256": "df3f341d12f852d493e1dceff65e517a6bcaf18fca84f45dd3a25750a43048f0",
+      "old_selected_step_design": 350000,
+      "validation": {
+        "n": 600,
+        "n_success": 557,
+        "n_upright": 600,
+        "fail_rail": 0,
+        "fail_not_stopped": 43,
+        "fail_not_upright": 0,
+        "rmse_deg": 2.400669714011797,
+        "ts_success": 0.6138240574506283,
+        "ts_upright": 0.6291000000000001,
+        "effort": 61.59645533132749,
+        "max_abs_x_max": 1.8153090602207669,
+        "J_pid_exact": -0.0740720986985196,
+        "J_upright": -0.06324950656205705
+      }
+    },
+    {
+      "seed": 4,
+      "selected_step": 1000000,
+      "constraint_met": true,
+      "n_qualified_ckpts": 19,
+      "n_ckpts": 40,
+      "model": "cp_eval\\models\\ppo_val\\seed4_val.zip",
+      "sha256": "a0deecc15f2d41c9c53b7a4cc73a2b9ef566e4a3dbb141b68e2ccdcae87c147d",
+      "old_selected_step_design": 1900000,
+      "validation": {
+        "n": 600,
+        "n_success": 523,
+        "n_upright": 600,
+        "fail_rail": 0,
+        "fail_not_stopped": 77,
+        "fail_not_upright": 0,
+        "rmse_deg": 2.294042129419421,
+        "ts_success": 0.6705544933078393,
+        "ts_upright": 0.7160666666666666,
+        "effort": 50.00331695263158,
+        "max_abs_x_max": 1.9170981368753652,
+        "J_pid_exact": -0.11353869035512691,
+        "J_upright": -0.08129454647237709
+      }
+    }
+  ],
+  "environment": {
+    "python": "3.11.9",
+    "numpy": "2.4.6",
+    "pandas": "3.1.1",
+    "files": {
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\ppo_reselect.py": "ec969f81b8428f7d9d6e9da4b3dcbb095ccd4f80d865fa7b2e4dfb86d209501d",
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\optimal_v4\\pid_followup_utils_v4.py": "f2ba3c32ec21f2e143b28ba73aeae59a21bbf043e59f628d3a0db743cea1b82d",
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\optimal_v4\\common_v4.py": "8e72dcf2e0b9f475c6da0e14c891193bb93fd81e925564451efef7ecc09facd5",
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\optimal_v4\\cartpole_common.py": "c235e5bfd58e094bad9f2819cdc2ef40d863dcfd7241af8e8527c3d3fded6c10",
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\example\\pid_gains.json": "b17e4cdb00dd202b234ea3e018c2e16cd189185a441e4aa05beba9025352c9d7",
+      "C:\\Users\\User\\Desktop\\semester_8\\urp\\InversePendulum\\cp_eval\\results_followup\\ppo_reselect\\ckpt_scores_val.csv": "1d011e0831365d0bb9da67ed4e68c83bcb5950b03866c73db99b4a453a3e6d53"
+    }
+  }
+}
